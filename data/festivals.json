@@ -1,0 +1,153 @@
+{
+  "_note": "Festival and event calendar used by the ideas mediator. Edit by hand. Entries with verify=true have dates that must be checked against a current panchang/calendar before use. Regions: west-delhi, delhi, india.",
+  "updated": "2026-12-17",
+  "events": [
+    {
+      "id": "christmas-2026",
+      "name": "Christmas",
+      "start": "2026-12-25",
+      "end": "2026-12-25",
+      "regions": ["india"],
+      "sells": {
+        "boutique": "party wear, red and green, sequin blouses",
+        "jeweller": "gift pieces, light jewellery",
+        "sweets": "plum cake, gift boxes",
+        "cafe": "christmas menu, hot chocolate",
+        "salon": "party makeup"
+      },
+      "idea_hints": ["Christmas party look", "gift for her", "Secret Santa under ₹999"],
+      "verify": false
+    },
+    {
+      "id": "new-year-2027",
+      "name": "New Year",
+      "start": "2026-12-31",
+      "end": "2027-01-01",
+      "regions": ["india"],
+      "sells": {
+        "boutique": "party and cocktail wear",
+        "jeweller": "statement pieces",
+        "sweets": "celebration boxes",
+        "cafe": "new year eve specials",
+        "salon": "party makeup, hair styling"
+      },
+      "idea_hints": ["New year, new look", "last offer of 2026", "countdown reel"],
+      "verify": false
+    },
+    {
+      "id": "lohri-2027",
+      "name": "Lohri",
+      "start": "2027-01-13",
+      "end": "2027-01-13",
+      "regions": ["delhi", "west-delhi"],
+      "sells": {
+        "boutique": "Punjabi suits, phulkari, bright colours",
+        "jeweller": "traditional sets",
+        "sweets": "rewri, gajak, til, peanuts",
+        "cafe": "sarson da saag specials",
+        "salon": "festive makeup, mehendi"
+      },
+      "idea_hints": ["first Lohri of the bride", "Lohri outfit ready?", "gajak gift box"],
+      "verify": true
+    },
+    {
+      "id": "makar-sankranti-2027",
+      "name": "Makar Sankranti",
+      "start": "2027-01-14",
+      "end": "2027-01-14",
+      "regions": ["india"],
+      "sells": {
+        "sweets": "til laddoo, gajak",
+        "boutique": "yellow and festive wear"
+      },
+      "idea_hints": ["til-gud sweets", "kite season"],
+      "verify": true
+    },
+    {
+      "id": "wedding-season-early-2027",
+      "name": "Wedding season (January to February)",
+      "start": "2027-01-15",
+      "end": "2027-02-28",
+      "regions": ["delhi", "west-delhi"],
+      "sells": {
+        "boutique": "bridal and guest blouses, lehengas, custom stitching timelines",
+        "jeweller": "bridal sets, gifting",
+        "sweets": "shagun boxes, bulk orders",
+        "salon": "bridal and guest makeup packages",
+        "cafe": "pre-wedding meetups"
+      },
+      "idea_hints": ["wedding guest look under ₹X (owner sets price)", "stitching slots left this month", "bridal blouse making video"],
+      "verify": true
+    },
+    {
+      "id": "republic-day-2027",
+      "name": "Republic Day",
+      "start": "2027-01-26",
+      "end": "2027-01-26",
+      "regions": ["india"],
+      "sells": {
+        "boutique": "tricolour-themed, white and saffron",
+        "sweets": "tricolour sweets",
+        "cafe": "tricolour specials"
+      },
+      "idea_hints": ["Republic Day sale (owner confirms)", "tricolour look"],
+      "verify": false
+    },
+    {
+      "id": "basant-panchami-2027",
+      "name": "Basant Panchami",
+      "start": "2027-02-11",
+      "end": "2027-02-11",
+      "regions": ["india"],
+      "sells": {
+        "boutique": "yellow outfits",
+        "sweets": "kesar and yellow sweets"
+      },
+      "idea_hints": ["yellow look of the day"],
+      "verify": true
+    },
+    {
+      "id": "valentines-2027",
+      "name": "Valentine's Day",
+      "start": "2027-02-14",
+      "end": "2027-02-14",
+      "regions": ["india"],
+      "sells": {
+        "boutique": "red outfits, couple shopping",
+        "jeweller": "gifting, rings, pendants",
+        "sweets": "heart-shaped boxes",
+        "cafe": "couple offers",
+        "salon": "date-night looks"
+      },
+      "idea_hints": ["gift ideas for her", "couple offer (owner confirms)"],
+      "verify": false
+    },
+    {
+      "id": "maha-shivratri-2027",
+      "name": "Maha Shivratri",
+      "start": "2027-03-06",
+      "end": "2027-03-06",
+      "regions": ["india"],
+      "sells": {
+        "sweets": "vrat-friendly sweets, thandai"
+      },
+      "idea_hints": ["vrat special"],
+      "verify": true
+    },
+    {
+      "id": "holi-2027",
+      "name": "Holi",
+      "start": "2027-03-21",
+      "end": "2027-03-22",
+      "regions": ["india"],
+      "sells": {
+        "boutique": "white kurtis, Holi party wear",
+        "sweets": "gujiya, thandai",
+        "cafe": "Holi specials",
+        "salon": "pre and post Holi hair and skin care"
+      },
+      "idea_hints": ["gujiya pre-orders", "Holi outfit", "post-Holi skin care"],
+      "verify": true
+    }
+  ]
+}

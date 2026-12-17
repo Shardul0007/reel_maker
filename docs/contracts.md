@@ -1,0 +1,128 @@
+# Contracts (shared interfaces)
+
+Both people build against these. Change them only together, in the same PR as the code change, and say so in the PR. The Python source of truth is `worker/models.py` and `worker/providers/base.py`; keep this file in step with them.
+
+## 1. Reel spec (`reels.spec`)
+
+```json
+{
+  "id": "reel uuid",
+  "shop_id": "shop uuid",
+  "title": "Christmas Blouse Showcase",
+  "idea_id": "idea uuid or null",
+  "festival_id": "christmas-2026 or null",
+  "template_id": "japanese-text or null",
+  "language": "hinglish",
+  "format": { "width": 1080, "height": 1920, "fps": 30 },
+  "voice": { "speaker": "from SARVAM_TTS_SPEAKER", "pace": 1.0 },
+  "music": { "track": "data/music/festive_01.mp3 or null", "volume": 0.18 },
+  "text_style": "bold_center",
+  "version": 3,
+  "scenes": [ "Scene objects, in play order" ]
+}
+```
+
+## 2. Scene
+
+```json
+{
+  "id": "s1",
+  "type": "real_clip | photo_zoom | ai_shot",
+  "source": {
+    "asset_id": "uploaded video or photo (real_clip, photo_zoom)",
+    "start_s": 2.0,
+    "end_s": 6.5,
+    "zoom": "in | out | pan_left | pan_right",
+    "ai_prompt": "ai_shot only: what the scene shows, never the product",
+    "ai_still_asset_id": "ai_shot: Nano Banana 3 still, 9:16",
+    "ai_clip_asset_id": "ai_shot: Hailuo clip made from the still"
+  },
+  "text": { "content": "Christmas special handwork blouses", "position": "top | center | bottom", "size": "s | m | l" },
+  "voice": { "line": "Is Christmas, apne look mein thoda sparkle laaiye", "audio_asset_id": null, "audio_duration_s": null },
+  "duration_s": 3.5,
+  "transition": "cut | fade",
+  "render": { "asset_id": null, "hash": null, "status": "pending | rendering | ready | failed", "error": null }
+}
+```
+
+Rules:
+
+- A scene's final length = `max(duration_s, audio_duration_s + 0.4)`.
+- `real_clip` uses `start_s`..`end_s` of the source video; if shorter than the final length, it slows down slightly or holds the last frame.
+- `ai_shot` never shows the product. At most 2 per reel.
+- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`. If the hash equals `render.hash` and `render.asset_id` exists, skip rendering.
+- Scene files: 1080x1920, 30 fps, H.264 `yuv420p`, AAC 44.1 kHz stereo, `+faststart`. Identical settings so the reel joins with the concat demuxer without re-encoding. Music is mixed in at join time.
+
+## 3. Smart edit patch
+
+Returned by the smart edit task; applied by the app (or worker) to one scene.
+
+```json
+{
+  "scene_id": "s2",
+  "changes": [
+    { "field": "text.size", "value": "l" },
+    { "field": "voice.line", "value": "Flat 20% off, sirf 31 December tak" }
+  ],
+  "needs_owner_confirmation": true,
+  "cost_estimate_inr": 0,
+  "explanation": "Text bada kiya aur voice line mein offer joda. Offer confirm karein."
+}
+```
+
+Allowed `field` values. Demo: `text.content`, `text.size`, `text.position`, `voice.line`, `duration_s`, `source.ai_prompt`. Later: `source.start_s`, `source.end_s`, `source.zoom`, `transition`, `delete`, `move_to`.
+
+- Any change that mentions a price, discount or offer sets `needs_owner_confirmation: true`.
+- A change to `source.ai_prompt` costs about ₹21 (new still + new clip): `cost_estimate_inr: 21`.
+- If the instruction cannot be expressed with allowed fields, return `changes: []` and an `explanation` suggesting buttons.
+
+## 4. Jobs (`jobs` table)
+
+| `type` | `payload` | Writes |
+| --- | --- | --- |
+| `shop_memory` | `{shop_id}` | `shops.memory` |
+| `ideas_generate` | `{shop_id, week_start}` | rows in `ideas` |
+| `post_generate` | `{post_id}` | `posts.cutout_asset_id`, `background_asset_id`, `final_asset_id`, `caption`, `hashtags` |
+| `reel_plan` | `{reel_id}` (idea already linked) | `reels.spec` (scenes filled) |
+| `scene_ai_still` | `{reel_id, scene_id}` | scene `source.ai_still_asset_id` |
+| `scene_render` | `{reel_id, scene_id}` | scene `render` (creates voice, AI clip if missing) |
+| `reel_render` | `{reel_id}` | renders scenes whose hash changed, joins, `reels.final_asset_id` |
+
+Status flow: `queued → running → done | failed`. The worker sets `started_at`, `finished_at`, `error`, increments `attempts` (max 2), and writes one `costs` row per paid model call.
+
+## 5. Worker HTTP API (quick calls)
+
+All requests send header `X-Worker-Secret: <WORKER_SHARED_SECRET>`. JSON in, JSON out.
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `GET /health` | | `{ok, providers: {text: "live/mock", image, video, stt, tts}}` |
+| `POST /ai/voice-note` | `{shop_id, audio_asset_id}` | `{transcript, summary, summary_audio_asset_id}` |
+| `POST /ai/smart-edit` | `{reel_id, scene_id, instruction}` | Smart edit patch (section 3) |
+| `POST /ai/caption` | `{shop_id, post_id}` | `{caption, hashtags}` |
+| `POST /tts/preview` | `{shop_id, text}` | `{audio_asset_id, duration_s}` |
+
+## 6. Provider interfaces (`worker/providers/base.py`)
+
+Every call returns a `ProviderResult(data, cost_inr, model)`.
+
+| Interface | Method | Input | `data` |
+| --- | --- | --- | --- |
+| `TextAI` | `generate_json(task, prompt, schema, images=None, videos=None)` | prompt text, JSON schema, optional image/video bytes | `dict` matching schema |
+| `ImageAI` | `generate_background(prompt, reference=None, aspect="4:5")` | prompt, optional reference image bytes | PNG bytes (1K) |
+| `VideoAI` | `image_to_video(image, prompt, duration_s=6)` | 9:16 still PNG bytes | MP4 bytes |
+| `SpeechToText` | `transcribe(audio, language="hi-IN")` | audio bytes | `str` |
+| `TextToSpeech` | `synthesize(text, language="hi-IN", speaker=None, pace=1.0)` | text | WAV bytes |
+
+`worker/providers/__init__.py: get_providers()` returns live providers when the key is set, mocks otherwise.
+
+## 7. Storage paths
+
+Same layout in R2 and in `LOCAL_MEDIA_DIR` (local/mock mode):
+
+```
+shops/{shop_id}/uploads/{asset_id}.{ext}      owner's photos, videos, voice notes
+shops/{shop_id}/generated/{asset_id}.{ext}    cut-outs, backgrounds, AI stills/clips, voice, scene and reel renders, posts
+```
+
+Every file has a row in `assets` with its `kind`.

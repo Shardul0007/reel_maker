@@ -1,0 +1,27 @@
+"""Render hash: a scene re-renders only when this changes (docs/contracts.md section 2)."""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from models import ReelSpec, Scene
+
+
+def scene_hash(scene: Scene, spec: ReelSpec) -> str:
+    payload = {
+        "type": scene.type,
+        "source": scene.source.model_dump(),
+        "text": scene.text.model_dump(),
+        "voice_line": scene.voice.line,
+        "voice_audio": scene.voice.audio_asset_id,
+        "duration_s": scene.duration_s,
+        "transition": scene.transition,
+        "format": spec.format.model_dump(),
+        "text_style": spec.text_style,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def needs_render(scene: Scene, spec: ReelSpec) -> bool:
+    return not (scene.render.asset_id and scene.render.hash == scene_hash(scene, spec))

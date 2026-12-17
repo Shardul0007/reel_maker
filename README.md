@@ -1,0 +1,29 @@
+# reel_maker
+
+AI posts and reels for small shops in Delhi. The owner uploads photos and videos (or just speaks), picks an idea, and gets posts and reels she can edit scene by scene and share to Instagram and WhatsApp.
+
+**Start with [`CLAUDE.md`](CLAUDE.md)**, then [`docs/TASKS.md`](docs/TASKS.md).
+
+## Status
+
+- 17 Dec 2026: repo set up with docs, contracts, schema, data, prompt drafts and a worker skeleton with mock providers.
+- Next: one-week demo (see `docs/TASKS.md`).
+
+## Quick start
+
+```bash
+git clone https://github.com/Shardul0007/reel_maker.git
+cd reel_maker
+cp .env.example .env          # fill in keys later; mock mode works without them
+```
+
+Worker: [`worker/README.md`](worker/README.md). App: [`app/README.md`](app/README.md).
+
+## Who does what
+
+| Person | Owns |
+| --- | --- |
+| Shardul | Video and media engine: scene rendering, joining, per-scene re-render, compositing, cut-out, text overlays, job runner |
+| Partner | All API accounts and keys, provider clients (Gemini, Nano Banana 3, Hailuo, Sarvam), prompts and AI tasks, the Next.js app, Supabase and R2 setup |
+
+Details and the day-by-day plan: [`docs/TASKS.md`](docs/TASKS.md).

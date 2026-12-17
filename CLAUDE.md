@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+Read this first. It is the context for anyone (or any Claude) working in this repo.
+
+## What we are building
+
+**reel_maker** is an app for small and mid-size physical shops in Delhi (blouse and clothing boutiques, jewellers, sweet shops, cafes, salons). A shop owner uploads photos and short videos of her shop, can speak instead of type, and gets ready-to-share Instagram posts and reels. She can edit every reel **scene by scene**.
+
+We start with one area (Jwala Heri / Paschim Vihar, West Delhi). The first test shop is a family member's blouse boutique. A creator marketplace (shops booking local creators) comes later; it is **not** part of the demo.
+
+Current goal: **a working demo in one week** (two people, each with Claude Code), then a pilot with 8 to 12 shops.
+
+## Read these docs
+
+| File | What it holds |
+| --- | --- |
+| `docs/TASKS.md` | Who owns what, the 7-day plan, what "done" means each day |
+| `docs/architecture.md` | How the system fits together, scene-based reels, smart edit, ideas mediator |
+| `docs/contracts.md` | **The shared interfaces**: reel/scene JSON, job types, provider interfaces, worker HTTP API, storage paths |
+| `docs/pipeline.md` | What the shop owner sees at every step |
+| `docs/models-and-costs.md` | Every model, its price, accounts, budget, free-tier rules, credits |
+| `docs/research-and-decisions.md` | Full market research, competitors, platform and legal rules (background) |
+| `db/schema.sql` | Supabase tables |
+| `data/` | Festival calendar and trend templates (edited by hand) |
+| `prompts/` | Draft prompts for every Gemini task |
+
+## Repo map
+
+```
+app/        Next.js web app (installable on phones). Owner: partner.
+worker/     Python service: AI calls, image and video work, rendering. Shared, see below.
+  worker/providers/   API clients (Gemini, Nano Banana 3, Hailuo on fal, Sarvam). Owner: partner.
+  worker/ai/          Gemini tasks that use prompts/. Owner: partner.
+  worker/render/      Scene and reel rendering, compositing, cut-out. Owner: Shardul.
+  worker/jobs.py      Job runner. Owner: Shardul.
+db/         Supabase schema.
+data/       Festivals and trend templates.
+prompts/    Prompt drafts.
+docs/       Everything we decided.
+```
+
+## Golden rules (do not break these)
+
+1. **Never regenerate product pixels.** Cut the product out (BiRefNet), generate only the background (Nano Banana 3), paste the original product back on top. AI video never shows the product.
+2. **API keys live only on the server** (the worker's `.env`). The browser never calls a model. Never commit `.env`.
+3. **Prices and discounts come only from the owner.** AI may suggest an offer; nothing with a price is published until she confirms it.
+4. **Log the cost of every model call** in the `costs` table. Each shop has a monthly limit (`MONTHLY_COST_LIMIT_INR`) and 3 free redos per item.
+5. **A reel is a list of scenes.** Each scene renders to its own file. Editing a scene re-renders only that scene, then re-joins. See `docs/contracts.md`.
+6. **Free Gemini tier only with our own test data.** Google may use free-tier data. Real shops' photos go through the paid tier.
+7. **Mock mode must keep working.** If an API key is missing or still a placeholder, the provider falls back to its mock, so anyone can run the whole pipeline without keys.
+8. **Change a contract only with both people agreeing.** Edit `docs/contracts.md` in the same PR and say so in the PR description.
+
+## Models (decided 17 Dec 2026)
+
+| Job | Model | Cost |
+| --- | --- | --- |
+| Shop memory, ideas, captions, summaries, smart edit | Gemini 3.1 Flash-Lite (`gemini-3.1-flash-lite`) | Free tier while building |
+| Post backgrounds, AI-scene stills | Nano Banana 3 (`gemini-nano-banana-3`), 1K | About ₹3 per image |
+| AI video shots (no product) | Hailuo 2.3 Fast, standard 768p, image-to-video, on fal | $0.19 (about ₹18) per 6 s |
+| Owner's voice notes to text | Sarvam Saaras | About ₹0.5 a minute |
+| Voiceover and read-back | Sarvam Bulbul v4 | ₹2 per 1,000 characters |
+| Product cut-out | BiRefNet via `rembg` | Free |
+| Assembly | FFmpeg; text overlays from HTML templates (clean Hindi) | Free |
+
+## How to run (once code exists)
+
+- Worker: see `worker/README.md` (Python 3.10+, FFmpeg on PATH, `pip install -r worker/requirements.txt`, copy `.env.example` to `.env`).
+- App: see `app/README.md`.
+
+## Working together
+
+- Branches: `shardul/<topic>` and `partner/<topic>`; merge to `main` through pull requests.
+- Each person touches only the folders they own. Shared files (`docs/contracts.md`, `db/schema.sql`, `worker/models.py`) change only by agreement.
+- Write dates as absolute dates (for example 20 Dec 2026), never "next week".

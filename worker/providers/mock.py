@@ -1,0 +1,108 @@
+"""Mock providers: same interfaces, no keys, no cost. Keep them working."""
+from __future__ import annotations
+
+import io
+import shutil
+import subprocess
+import tempfile
+import wave
+from pathlib import Path
+from typing import Optional
+
+from PIL import Image, ImageDraw
+
+from .base import ImageAI, ProviderResult, SpeechToText, TextAI, TextToSpeech, VideoAI
+
+_SIZES = {"4:5": (896, 1120), "9:16": (768, 1344), "1:1": (1024, 1024)}
+
+# Canned outputs per text task, in the shapes from prompts/*.md
+_CANNED = {
+    "shop_memory": {
+        "summary_line": "Maine samjha: aap handwork blouses banati hain, turquoise, emerald aur red mein, premium feel ke saath.",
+        "products": [{"type": "handwork blouse", "colours": ["turquoise", "emerald", "red"], "details": "zari and mirror work"}],
+        "colours": ["turquoise", "emerald", "red", "gold"],
+        "interior": "small bright shop, wooden shelves, warm lights",
+        "style": ["premium", "traditional", "handcrafted"],
+        "price_range": None,
+        "best_clips": [],
+        "best_photos": [],
+        "audience_guess": "women 25 to 50 buying for weddings and festivals",
+        "do_not_say": ["prices", "offers"],
+    },
+    "voice_summary": {
+        "facts": [{"kind": "product", "value": "handwork blouses"}],
+        "spoken_summary": "Maine samjha: aap handwork blouses banati hain aur Christmas ke liye naya collection dikhana chahti hain. Kya ye sahi hai?",
+        "questions": [],
+    },
+    "caption": {
+        "caption": "Is festive season, apne look mein thoda sparkle laaiye ✨\nHandwork blouses, Paschim Vihar mein.\nAaj hi visit karein!",
+        "hashtags": ["#paschimvihar", "#westdelhi", "#delhiboutique", "#handworkblouse", "#blousedesign", "#festivewear", "#delhifashion", "#christmaslook"],
+    },
+    "ideas": {"posts": [], "reels": []},
+    "reel_script": {
+        "title": "Christmas Blouse Showcase",
+        "scenes": [
+            {"id": "s1", "type": "ai_shot", "source": {"ai_prompt": "warm fairy lights and red decor in a cosy boutique corner"},
+             "text": {"content": "Christmas is here", "position": "top", "size": "l"}, "voice": {"line": "Christmas aa gaya hai!"},
+             "duration_s": 3, "transition": "cut"},
+            {"id": "s2", "type": "photo_zoom", "source": {"zoom": "in"},
+             "text": {"content": "Handwork blouses", "position": "bottom", "size": "m"}, "voice": {"line": "Naye handwork blouses dekhiye"},
+             "duration_s": 4, "transition": "cut"},
+        ],
+    },
+    "smart_edit": {"scene_id": "s1", "changes": [{"field": "text.size", "value": "l"}],
+                   "needs_owner_confirmation": False, "cost_estimate_inr": 0, "explanation": "Text bada kar diya."},
+}
+
+
+class MockText(TextAI):
+    def generate_json(self, task, prompt, schema, images=None, videos=None) -> ProviderResult:
+        data = _CANNED.get(task, {})
+        return ProviderResult(data=data, cost_inr=0.0, model="mock-text")
+
+
+class MockImage(ImageAI):
+    def generate_background(self, prompt, reference=None, aspect="4:5") -> ProviderResult:
+        w, h = _SIZES.get(aspect, _SIZES["4:5"])
+        img = Image.new("RGB", (w, h), (176, 120, 96))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([40, 40, w - 40, h - 40], outline=(240, 220, 200), width=6)
+        draw.text((60, 60), f"MOCK BACKGROUND {aspect}\n{prompt[:80]}", fill=(255, 255, 255))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return ProviderResult(data=buf.getvalue(), cost_inr=0.0, model="mock-image")
+
+
+class MockVideo(VideoAI):
+    def image_to_video(self, image, prompt, duration_s=6) -> ProviderResult:
+        if not shutil.which("ffmpeg"):
+            raise RuntimeError("Mock video needs FFmpeg on PATH")
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp) / "in.png", Path(tmp) / "out.mp4"
+            src.write_bytes(image)
+            subprocess.run(
+                ["ffmpeg", "-y", "-loop", "1", "-i", str(src), "-t", str(duration_s),
+                 "-vf", "scale=768:-2,zoompan=z='min(zoom+0.0015,1.15)':d=1:s=768x1344:fps=30",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)],
+                check=True, capture_output=True,
+            )
+            return ProviderResult(data=out.read_bytes(), cost_inr=0.0, model="mock-video", units=duration_s)
+
+
+class MockSTT(SpeechToText):
+    def transcribe(self, audio, language="hi-IN") -> ProviderResult:
+        text = "Main handwork blouses banati hoon, Christmas ke liye naya collection aaya hai."
+        return ProviderResult(data=text, cost_inr=0.0, model="mock-stt")
+
+
+class MockTTS(TextToSpeech):
+    def synthesize(self, text, language="hi-IN", speaker: Optional[str] = None, pace=1.0) -> ProviderResult:
+        seconds = max(1.0, len(text) / (14.0 * pace))
+        rate = 22050
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(b"\x00\x00" * int(rate * seconds))
+        return ProviderResult(data=buf.getvalue(), cost_inr=0.0, model="mock-tts", units=len(text))

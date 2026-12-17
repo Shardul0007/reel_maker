@@ -1,0 +1,63 @@
+# Tasks: who does what (demo week)
+
+Two people, each with Claude Code, one week. The demo has every feature in a simple form. Plan written 17 Dec 2026.
+
+## The split
+
+### Shardul: video and media engine (the hard part)
+
+Everything that turns assets and a reel spec into finished files.
+
+- `worker/render/`: render one scene to its own MP4 (real clip trim, photo with slow zoom and pan, AI clip), with on-screen text and the scene's voice line.
+- Text overlays: render text from HTML templates to transparent PNG (headless Chrome via Playwright) so Hindi and Hinglish shape correctly; FFmpeg's own text drawing breaks Hindi.
+- Join scenes into the reel, run one music track under all scenes, duck music under voice.
+- Per-scene cache: a scene re-renders only when its render hash changes (see `docs/contracts.md`).
+- Posts: cut-out with BiRefNet (`rembg`), composite the original product onto the Nano Banana 3 background, add template text and logo.
+- `worker/jobs.py`: the job runner that reads `jobs`, runs them, writes results and costs.
+- Works entirely in mock mode until keys arrive.
+
+### Partner: APIs, AI and the app
+
+Everything that talks to outside services, plus the screens.
+
+- **Accounts and keys** (day 1): Google AI Studio (add billing for Nano Banana 3, about ₹500), fal.ai ($10 credit), Sarvam (about ₹200), Supabase project, Cloudflare R2 bucket. Put keys only in `.env`; share them with Shardul privately (never in git, never in chat logs).
+- `worker/providers/`: real clients behind the interfaces in `docs/contracts.md` (Gemini text, Nano Banana 3, Hailuo on fal, Sarvam speech-to-text and text-to-speech). Each returns its cost in rupees.
+- `worker/ai/` and `prompts/`: shop memory, voice-note summary, ideas mediator, caption, reel script, smart edit. All return JSON validated against the schemas in `docs/contracts.md`.
+- `app/`: Next.js app (screens listed in `app/README.md`), Supabase tables from `db/schema.sql`, upload to R2.
+- `data/`: keep the festival calendar and weekly trend templates up to date.
+
+## Seven days
+
+Before day 1: Partner has created the accounts (or at least Supabase and AI Studio); your test shop's 15 photos and 4 videos (12 to 15 s each) are collected. FFmpeg is installed on both laptops.
+
+| Day | Shardul | Partner | Done when |
+| --- | --- | --- | --- |
+| 1 | `worker/models.py` agreed; render one `photo_zoom` scene and one `real_clip` scene with text and a mock voice | Accounts, `.env`, Supabase tables, R2 bucket; Next.js app shell with upload to R2 | A scene MP4 plays; a photo uploaded from the app shows up in R2 |
+| 2 | HTML text templates to PNG (Hindi checked); voice-fit timing (scene stretches to fit voice) | Sarvam STT and TTS providers; voice note, summary and read-back screen; shop memory task | Owner speaks, hears the summary back, taps Correct |
+| 3 | Post pipeline: cut-out, composite onto background, template text; join scenes with music | Nano Banana 3 provider; ideas mediator task with festivals and trends; ideas board and post screens | A real post comes out of the app with the original product untouched |
+| 4 | Full reel render from a spec; AI-shot scenes (still to clip) wired to providers | Hailuo provider; reel script task; reel plan screen with scene cards | A 4-scene reel renders end to end from the app |
+| 5 | Re-render a single scene and re-join; reel versions for undo | Smart edit task (returns a scene patch); scene editor and smart edit box | Owner types "text bada karo", only that scene re-renders |
+| 6 | Cost log on every job; fix sync and Hindi bugs | "My content" list with posted tick, download and share; run everything on the test shop | The test shop gets a week of posts and 2 reels |
+| 7 | Fixes; 5 demo reels | Fixes; demo posts; pitch practice | Demo ready to show shops |
+
+## Hand-off points (talk when you reach these)
+
+1. **Day 1 morning:** agree `worker/models.py` (reel and scene shapes) and the provider interfaces. Change them later only together.
+2. **Day 2 evening:** Partner's real Sarvam TTS replaces the mock voice; Shardul checks timing with real audio.
+3. **Day 3:** real Nano Banana 3 backgrounds replace mock backgrounds in the post pipeline.
+4. **Day 4:** real Hailuo clips replace mock clips; reel script output matches the reel spec.
+5. **Day 5:** smart edit patch format matches what the renderer expects.
+
+## Cuts that make one week possible
+
+- Worker runs on a laptop for the demo (Cloud Run later).
+- No login screens: we create each shop's account by hand in Supabase.
+- Supabase's own dashboard is the admin page.
+- Festivals and trends are JSON files edited by hand.
+- Smart edit changes text, voice line, duration and AI prompt only.
+- Analytics is the "My content" list; Instagram numbers come in the pilot.
+- Posting is download and share.
+
+## After the demo (pilot)
+
+Login, worker on Cloud Run, Instagram connection (pilot shops added as testers on our Meta app), analytics (views, reach, likes, comments, shares, saves), direct posting, trending audio from Instagram's Audio API, apply for Google for Startups credits once the website is live.

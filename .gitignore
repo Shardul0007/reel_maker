@@ -1,0 +1,32 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+out/
+
+# Local media and outputs
+media/
+output/
+tmp/
+*.mp4
+*.mov
+*.wav
+*.mp3
+!data/**/*.mp3
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

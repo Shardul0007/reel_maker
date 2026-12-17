@@ -1,0 +1,89 @@
+{
+  "_note": "Reel formats our team picks each week (3 to 5 active). Instagram has no API for trending reels and scraping breaks its rules, so a person updates this file. The ideas mediator turns an active template plus shop memory into a scene-by-scene reel plan. Scene types: real_clip, photo_zoom, ai_shot (ai_shot never shows the product).",
+  "week_of": "2026-12-14",
+  "templates": [
+    {
+      "id": "japanese-text",
+      "name": "Japanese-text aesthetic",
+      "active": true,
+      "why": "Calm, aesthetic reels with small Japanese-style text and minimal music are doing well; feel premium.",
+      "pace": "slow, 2 to 3 s per scene",
+      "text_style": "small, centred, thin font, one short line per scene, optional Japanese word with Hindi/English meaning",
+      "music_mood": "soft lo-fi",
+      "voice": "none or one soft line at the end",
+      "scene_pattern": [
+        {"type": "real_clip", "shows": "slow pan across the shop interior", "text": "one word mood line"},
+        {"type": "photo_zoom", "shows": "product close-up, slow zoom in", "text": "detail line (handwork, fabric)"},
+        {"type": "real_clip", "shows": "hands working or folding the product", "text": "craft line"},
+        {"type": "photo_zoom", "shows": "product full view", "text": "shop name and area"}
+      ],
+      "example_link": null
+    },
+    {
+      "id": "pov-customer",
+      "name": "POV: you walk into the shop",
+      "active": true,
+      "why": "First-person walk-in reels make a local shop feel visitable.",
+      "pace": "medium, 2 to 4 s per scene",
+      "text_style": "POV caption at top for the whole reel, then short lines",
+      "music_mood": "upbeat trending-style",
+      "voice": "optional owner-style welcome line",
+      "scene_pattern": [
+        {"type": "real_clip", "shows": "entering through the door / shop front", "text": "POV: you found the best blouse shop in Paschim Vihar"},
+        {"type": "real_clip", "shows": "racks or display", "text": "what you see first"},
+        {"type": "photo_zoom", "shows": "best product", "text": "what you take home"},
+        {"type": "photo_zoom", "shows": "shop name card or exterior", "text": "address and timing"}
+      ],
+      "example_link": null
+    },
+    {
+      "id": "before-after",
+      "name": "Before and after",
+      "active": true,
+      "why": "Transformation reels (plain fabric to finished blouse, plain look to bridal) hold attention.",
+      "pace": "build-up then a quick reveal",
+      "text_style": "BEFORE / AFTER labels, bold",
+      "music_mood": "beat drop at the reveal",
+      "voice": "one line before the reveal",
+      "scene_pattern": [
+        {"type": "photo_zoom", "shows": "plain fabric or raw material", "text": "BEFORE"},
+        {"type": "real_clip", "shows": "work in progress (stitching, setting stones, plating)", "text": "the making"},
+        {"type": "photo_zoom", "shows": "finished product, reveal", "text": "AFTER"}
+      ],
+      "example_link": null
+    },
+    {
+      "id": "pack-an-order",
+      "name": "Pack an order with me",
+      "active": true,
+      "why": "Packing reels feel real and show demand; easy to film for any shop.",
+      "pace": "quick cuts, 1.5 to 2.5 s",
+      "text_style": "step labels",
+      "music_mood": "light, satisfying",
+      "voice": "none",
+      "scene_pattern": [
+        {"type": "photo_zoom", "shows": "the product", "text": "today's order"},
+        {"type": "real_clip", "shows": "folding / boxing", "text": "packed with care"},
+        {"type": "real_clip", "shows": "handing over or bag at counter", "text": "ready for pickup / delivery"}
+      ],
+      "example_link": null
+    },
+    {
+      "id": "festival-countdown",
+      "name": "Festival countdown",
+      "active": true,
+      "why": "Ties the shop to the next festival in the calendar; works for every category.",
+      "pace": "medium",
+      "text_style": "big number countdown (X days to Lohri)",
+      "music_mood": "festive",
+      "voice": "one line inviting people to visit before the festival",
+      "scene_pattern": [
+        {"type": "ai_shot", "shows": "festive mood scene without any product (bonfire, lights, decor)", "text": "X days to <festival>"},
+        {"type": "photo_zoom", "shows": "festival-ready product 1", "text": "ready for <festival>?"},
+        {"type": "photo_zoom", "shows": "festival-ready product 2", "text": "owner-confirmed offer or 'visit us'"},
+        {"type": "real_clip", "shows": "shop front", "text": "shop name and area"}
+      ],
+      "example_link": null
+    }
+  ]
+}

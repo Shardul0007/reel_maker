@@ -1,0 +1,19 @@
+# Worker dependencies (Python 3.10+). FFmpeg must be installed separately and on PATH.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+python-dotenv>=1.0
+pillow>=10.3
+requests>=2.32
+
+# Providers (partner)
+google-genai>=1.0
+fal-client>=0.5
+
+# Storage and database (partner)
+supabase>=2.5
+boto3>=1.34
+
+# Rendering (Shardul)
+rembg[cpu]>=2.0.57      # BiRefNet cut-out; first run downloads the model
+playwright>=1.45        # HTML text templates to PNG; then run: playwright install chromium
