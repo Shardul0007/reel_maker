@@ -4,10 +4,13 @@ AI posts and reels for small shops in Delhi. The owner uploads photos and videos
 
 **Start with [`CLAUDE.md`](CLAUDE.md)**, then [`docs/TASKS.md`](docs/TASKS.md).
 
+**Partner: your task list is [`docs/PARTNER_TASKS.md`](docs/PARTNER_TASKS.md).**
+
 ## Status
 
 - 17 Dec 2026: repo set up with docs, contracts, schema, data, prompt drafts and a worker skeleton with mock providers.
-- Next: one-week demo (see `docs/TASKS.md`).
+- 17 Dec 2026: video engine done in mock mode on branch `shardul/video-engine` (not merged yet).
+- Next: partner's APIs, AI tasks and app (`docs/PARTNER_TASKS.md`).
 
 ## Quick start
 
