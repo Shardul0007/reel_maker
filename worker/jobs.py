@@ -25,7 +25,7 @@ POLL_SECONDS = 2
 def log_cost(shop_id: str, job_id: str | None, result: ProviderResult) -> None:
     # TODO(Shardul): insert into costs (provider, model, units, cost_inr). Print for now.
     if result.cost_inr:
-        print(f"[cost] shop={shop_id} job={job_id} {result.provider}/{result.model} ₹{result.cost_inr:.2f}")
+        print(f"[cost] shop={shop_id} job={job_id} {result.provider}/{result.model} Rs {result.cost_inr:.2f}")
 
 
 def handle_shop_memory(job: dict) -> dict: raise NotImplementedError        # partner's ai task + Shardul's plumbing

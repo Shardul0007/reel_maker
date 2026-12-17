@@ -4,14 +4,13 @@ Python service that does all AI calls and all image and video work. Runs on a la
 
 ## Setup
 
-1. Install FFmpeg and make sure `ffmpeg -version` works in a new terminal (Windows: `winget install Gyan.FFmpeg`).
+1. FFmpeg: nothing to install. The worker uses `ffmpeg` on PATH if present, otherwise the binary that comes with the `imageio-ffmpeg` package (it includes HarfBuzz, needed for Hindi text).
 2. From the repo root:
 
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate   macOS/Linux: source .venv/bin/activate
 pip install -r worker/requirements.txt
-playwright install chromium
 cp .env.example .env
 ```
 
@@ -24,6 +23,20 @@ python jobs.py                             # job runner (separate terminal)
 ```
 
 `GET http://localhost:8000/health` shows which providers are live and which are mocks.
+
+## Try the video engine
+
+```bash
+cd worker
+python scripts/demo_render.py --frames                     # sample photo and video are generated
+python scripts/demo_render.py --photos ../shop/photos --videos ../shop/videos --music ../data/music/track.mp3
+python -m pytest -q                                        # 8 tests, about 5 s
+```
+
+It renders a 4-scene reel (AI shot, photo zoom, real clip, photo pan) with Hindi and Hinglish text and voice,
+applies a smart-edit patch to one scene and re-renders only that scene, then makes a post with the product
+cut out and pasted back. Output goes to `output/` (git-ignored). On a laptop: full reel about 13 s,
+single-scene edit about 4 s.
 
 ## Mock mode
 
@@ -48,7 +61,11 @@ So the whole pipeline runs without keys. Files go to `LOCAL_MEDIA_DIR` (default 
 | `providers/mock.py` | shared | done |
 | `providers/gemini.py`, `fal_video.py`, `sarvam.py` | partner | stubs |
 | `ai/tasks.py` | partner | stubs that use mocks |
-| `render/hashing.py` | Shardul | done |
-| `render/scene.py`, `reel.py`, `post.py`, `text_overlay.py` | Shardul | stubs |
+| `render/hashing.py`, `ffmpeg.py` | Shardul | done |
+| `render/text_overlay.py` (Hindi via FFmpeg drawtext + HarfBuzz) | Shardul | done |
+| `render/scene.py` (photo zoom/pan, real clip, AI shot, text, voice) | Shardul | done |
+| `render/reel.py` (join, music ducking, single-scene re-render) | Shardul | done |
+| `render/post.py` (cut-out, original product pasted back, text, logo) | Shardul | done |
+| `scripts/demo_render.py`, `tests/` | Shardul | done |
 | `jobs.py` | Shardul | skeleton |
 | `main.py` | partner (endpoints), shared | skeleton |

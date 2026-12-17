@@ -12,7 +12,7 @@ Prices checked 15 to 17 Dec 2026. ₹92 per US dollar. Google bills in India may
 | Voice notes to text | Sarvam Saaras | ₹0.49 per minute | Hindi, Hinglish |
 | Voiceover, read-back | Sarvam Bulbul v4 | ₹2 per 1,000 characters | Stock voice; cloning needs recorded consent |
 | Product cut-out | BiRefNet via `rembg` | Free, runs on the worker | |
-| Assembly | FFmpeg; HTML templates for text | Free | |
+| Assembly | FFmpeg (PATH or the imageio-ffmpeg binary); text with drawtext + HarfBuzz | Free | |
 
 ### Nano Banana 3 details
 

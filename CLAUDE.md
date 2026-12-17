@@ -60,7 +60,7 @@ docs/       Everything we decided.
 | Owner's voice notes to text | Sarvam Saaras | About ₹0.5 a minute |
 | Voiceover and read-back | Sarvam Bulbul v4 | ₹2 per 1,000 characters |
 | Product cut-out | BiRefNet via `rembg` | Free |
-| Assembly | FFmpeg; text overlays from HTML templates (clean Hindi) | Free |
+| Assembly | FFmpeg; text overlays with FFmpeg drawtext + HarfBuzz (clean Hindi) | Free |
 
 ## How to run (once code exists)
 

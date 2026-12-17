@@ -9,7 +9,7 @@ Two people, each with Claude Code, one week. The demo has every feature in a sim
 Everything that turns assets and a reel spec into finished files.
 
 - `worker/render/`: render one scene to its own MP4 (real clip trim, photo with slow zoom and pan, AI clip), with on-screen text and the scene's voice line.
-- Text overlays: render text from HTML templates to transparent PNG (headless Chrome via Playwright) so Hindi and Hinglish shape correctly; FFmpeg's own text drawing breaks Hindi.
+- Text overlays: transparent PNGs from FFmpeg drawtext with HarfBuzz shaping, so Hindi and Hinglish render correctly (Pillow on Windows cannot shape Hindi).
 - Join scenes into the reel, run one music track under all scenes, duck music under voice.
 - Per-scene cache: a scene re-renders only when its render hash changes (see `docs/contracts.md`).
 - Posts: cut-out with BiRefNet (`rembg`), composite the original product onto the Nano Banana 3 background, add template text and logo.
@@ -26,6 +26,10 @@ Everything that talks to outside services, plus the screens.
 - `app/`: Next.js app (screens listed in `app/README.md`), Supabase tables from `db/schema.sql`, upload to R2.
 - `data/`: keep the festival calendar and weekly trend templates up to date.
 
+## Progress
+
+- 17 Dec 2026 (Shardul): video engine works in mock mode on branch `shardul/video-engine`: text overlays with Hindi, scene render (photo zoom/pan, real clip, AI shot), voice-fit timing, join with music ducking, single-scene re-render with cache, posts with the original product pasted back. Demo: `worker/scripts/demo_render.py`. Left for Shardul: job runner on Supabase, cost rows, testing with real Sarvam/Nano Banana 3/Hailuo output and real shop footage.
+
 ## Seven days
 
 Before day 1: Partner has created the accounts (or at least Supabase and AI Studio); your test shop's 15 photos and 4 videos (12 to 15 s each) are collected. FFmpeg is installed on both laptops.
@@ -33,7 +37,7 @@ Before day 1: Partner has created the accounts (or at least Supabase and AI Stud
 | Day | Shardul | Partner | Done when |
 | --- | --- | --- | --- |
 | 1 | `worker/models.py` agreed; render one `photo_zoom` scene and one `real_clip` scene with text and a mock voice | Accounts, `.env`, Supabase tables, R2 bucket; Next.js app shell with upload to R2 | A scene MP4 plays; a photo uploaded from the app shows up in R2 |
-| 2 | HTML text templates to PNG (Hindi checked); voice-fit timing (scene stretches to fit voice) | Sarvam STT and TTS providers; voice note, summary and read-back screen; shop memory task | Owner speaks, hears the summary back, taps Correct |
+| 2 | Text overlays (Hindi checked); voice-fit timing (scene stretches to fit voice) | Sarvam STT and TTS providers; voice note, summary and read-back screen; shop memory task | Owner speaks, hears the summary back, taps Correct |
 | 3 | Post pipeline: cut-out, composite onto background, template text; join scenes with music | Nano Banana 3 provider; ideas mediator task with festivals and trends; ideas board and post screens | A real post comes out of the app with the original product untouched |
 | 4 | Full reel render from a spec; AI-shot scenes (still to clip) wired to providers | Hailuo provider; reel script task; reel plan screen with scene cards | A 4-scene reel renders end to end from the app |
 | 5 | Re-render a single scene and re-join; reel versions for undo | Smart edit task (returns a scene patch); scene editor and smart edit box | Owner types "text bada karo", only that scene re-renders |

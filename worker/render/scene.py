@@ -1,31 +1,152 @@
-"""Render one scene to its own MP4. Owner: Shardul. The hardest part of the demo.
+"""Render one scene to its own MP4. Owner: Shardul.
 
-Input: a Scene plus the ReelSpec (format, text style) and Providers (for voice and AI shots).
-Output: asset key of an MP4 with: 1080x1920, 30 fps, H.264 yuv420p, AAC 44.1 kHz stereo, +faststart,
-        length = scene.final_duration(). Identical settings for every scene so the reel can be joined
-        with the concat demuxer without re-encoding.
-
-Steps:
-1. Voice: if scene.voice.line and no audio_asset_id -> providers.tts.synthesize -> save WAV,
-   set audio_asset_id and audio_duration_s (log cost).
-2. Visual by type:
-   - real_clip: trim source video start_s..end_s, scale and crop to 9:16 (cover), stretch slightly or
-     hold last frame if shorter than the final length.
-   - photo_zoom: Ken Burns with zoompan (in, out, pan_left, pan_right), cover-fit to 1080x1920.
-   - ai_shot: if no ai_still_asset_id -> providers.image.generate_background(prompt, aspect="9:16");
-     if no ai_clip_asset_id -> providers.video.image_to_video(still, motion prompt); then scale/crop.
-3. Text: render_text_png(...) and overlay it (fade in over 0.3 s).
-4. Audio: the voice track padded with silence to the final length (silent track if no voice), so every
-   scene file has an audio stream.
-5. Save to storage as kind scene_render; set scene.render.asset_id, hash (render/hashing.py), status.
+Output (docs/contracts.md section 2): 1080x1920, 30 fps, H.264 yuv420p, AAC 44.1 kHz stereo,
++faststart, length = scene.final_duration(). Every scene uses identical settings so the reel joins
+with the concat demuxer without re-encoding.
 """
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+from typing import Optional
+
 from models import ReelSpec, Scene
-from providers import Providers
+from providers import ProviderResult, Providers
+from storage import asset_path, save_generated
+
+from .ffmpeg import media_duration, run, scene_output_args, wav_duration_bytes
+from .hashing import scene_hash
+from .text_overlay import render_text_png
+
+ZOOM = 0.12  # how far photo scenes zoom or pan
+HAILUO_MOTION = ("Slow cinematic camera push-in, subtle natural motion. No new objects appear. "
+                 "No text. {prompt}")
 
 
-def render_scene(scene: Scene, spec: ReelSpec, providers: Providers) -> Scene:
-    """Return the scene with render.asset_id/hash/status set (and voice/AI asset ids filled)."""
-    # TODO(Shardul)
-    raise NotImplementedError
+def _cover(w: int, h: int) -> str:
+    return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
+
+
+def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int) -> str:
+    n = max(frames, 1)
+    centre_x, centre_y = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    if zoom == "out":
+        z, x, y = f"{1 + ZOOM}-{ZOOM}*on/{n}", centre_x, centre_y
+    elif zoom == "pan_left":
+        z, x, y = f"{1 + ZOOM}", f"(iw-iw/zoom)*(1-on/{n})", centre_y
+    elif zoom == "pan_right":
+        z, x, y = f"{1 + ZOOM}", f"(iw-iw/zoom)*on/{n}", centre_y
+    else:  # "in"
+        z, x, y = f"1+{ZOOM}*on/{n}", centre_x, centre_y
+    # Upscale 2x first: zoompan on a larger frame avoids visible jitter.
+    return f"{_cover(w * 2, h * 2)},zoompan=z='{z}':x='{x}':y='{y}':d=1:s={w}x{h}:fps={fps}"
+
+
+def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Optional[Path]:
+    if not scene.voice.line:
+        scene.voice.audio_asset_id = None
+        scene.voice.audio_duration_s = None
+        return None
+    if not scene.voice.audio_asset_id:
+        r = providers.tts.synthesize(scene.voice.line, speaker=spec.voice.speaker, pace=spec.voice.pace)
+        costs.append(r)
+        scene.voice.audio_asset_id = save_generated(spec.shop_id, r.data, "wav")
+        scene.voice.audio_duration_s = wav_duration_bytes(r.data)
+    path = asset_path(spec.shop_id, scene.voice.audio_asset_id)
+    if scene.voice.audio_duration_s is None:
+        scene.voice.audio_duration_s = media_duration(path)
+    return path
+
+
+def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Path:
+    src = scene.source
+    if not src.ai_prompt:
+        raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
+    if not src.ai_still_asset_id:
+        r = providers.image.generate_background(src.ai_prompt, aspect="9:16")
+        costs.append(r)
+        src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
+        src.ai_clip_asset_id = None
+    if not src.ai_clip_asset_id:
+        still = asset_path(spec.shop_id, src.ai_still_asset_id).read_bytes()
+        seconds = 10 if scene.final_duration() > 6 else 6
+        r = providers.video.image_to_video(still, HAILUO_MOTION.format(prompt=src.ai_prompt), duration_s=seconds)
+        costs.append(r)
+        src.ai_clip_asset_id = save_generated(spec.shop_id, r.data, "mp4")
+    return asset_path(spec.shop_id, src.ai_clip_asset_id)
+
+
+def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
+                 costs: Optional[list[ProviderResult]] = None) -> Scene:
+    """Return a copy of the scene with voice/AI assets filled and render.asset_id/hash/status set."""
+    costs = costs if costs is not None else []
+    scene = scene.model_copy(deep=True)
+    fmt = spec.format
+    w, h, fps = fmt.width, fmt.height, fmt.fps
+    try:
+        voice_path = _ensure_voice(scene, spec, providers, costs)
+        duration = scene.final_duration()
+        frames = round(duration * fps)
+
+        # --- visual input (input 0) ---
+        if scene.type == "photo_zoom":
+            if not scene.source.asset_id:
+                raise ValueError(f"scene {scene.id}: photo_zoom needs source.asset_id")
+            src = asset_path(spec.shop_id, scene.source.asset_id)
+            inputs = ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(src)]
+            vchain = _zoompan(scene.source.zoom, w, h, fps, frames)
+        else:
+            if scene.type == "real_clip":
+                if not scene.source.asset_id:
+                    raise ValueError(f"scene {scene.id}: real_clip needs source.asset_id")
+                src = asset_path(spec.shop_id, scene.source.asset_id)
+                start = scene.source.start_s or 0.0
+                length = (scene.source.end_s - start) if scene.source.end_s else duration
+            else:  # ai_shot
+                src = _ensure_ai_clip(scene, spec, providers, costs)
+                start, length = 0.0, duration
+            inputs = ["-ss", f"{start:.3f}", "-t", f"{min(length, duration):.3f}", "-i", str(src)]
+            # If the clip is shorter than the scene, hold its last frame.
+            vchain = f"{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
+        if scene.transition == "fade":
+            vchain += ",fade=t=in:st=0:d=0.3"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            graph = [f"[0:v]{vchain}[v0]"]
+            next_input = 1
+
+            # --- text overlay ---
+            if scene.text.content.strip():
+                png = tmpdir / "text.png"
+                png.write_bytes(render_text_png(scene.text.content, scene.text.position, scene.text.size,
+                                                spec.text_style, w, h))
+                inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(png)]
+                graph.append(f"[{next_input}:v]format=rgba,fade=t=in:st=0.1:d=0.3:alpha=1[t]")
+                graph.append("[v0][t]overlay=0:0:format=auto,format=yuv420p[v]")
+                next_input += 1
+            else:
+                graph.append("[v0]format=yuv420p[v]")
+
+            # --- audio: voice padded to the scene length, or silence ---
+            if voice_path:
+                inputs += ["-i", str(voice_path)]
+                graph.append(f"[{next_input}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                             f"apad=whole_dur={duration:.3f}[a]")
+            else:
+                inputs += ["-f", "lavfi", "-t", f"{duration:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
+                graph.append(f"[{next_input}:a]anull[a]")
+
+            out = tmpdir / "scene.mp4"
+            run([*inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
+                 *scene_output_args(w, h, fps, duration), str(out)])
+            scene.render.asset_id = save_generated(spec.shop_id, out.read_bytes(), "mp4")
+
+        scene.render.hash = scene_hash(scene, spec)
+        scene.render.status = "ready"
+        scene.render.error = None
+    except Exception as exc:
+        scene.render.status = "failed"
+        scene.render.error = str(exc)[-2000:]
+        raise
+    return scene

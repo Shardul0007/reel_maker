@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import shutil
 import subprocess
 import tempfile
 import wave
@@ -75,14 +74,15 @@ class MockImage(ImageAI):
 
 class MockVideo(VideoAI):
     def image_to_video(self, image, prompt, duration_s=6) -> ProviderResult:
-        if not shutil.which("ffmpeg"):
-            raise RuntimeError("Mock video needs FFmpeg on PATH")
+        from render.ffmpeg import ffmpeg_bin  # FFmpeg on PATH or from imageio-ffmpeg
+
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / "in.png", Path(tmp) / "out.mp4"
             src.write_bytes(image)
             subprocess.run(
-                ["ffmpeg", "-y", "-loop", "1", "-i", str(src), "-t", str(duration_s),
-                 "-vf", "scale=768:-2,zoompan=z='min(zoom+0.0015,1.15)':d=1:s=768x1344:fps=30",
+                [ffmpeg_bin(), "-y", "-loop", "1", "-framerate", "30", "-i", str(src), "-t", str(duration_s),
+                 "-vf", "scale=1536:2688:force_original_aspect_ratio=increase,crop=1536:2688,"
+                        "zoompan=z='1+0.15*on/180':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=768x1344:fps=30",
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)],
                 check=True, capture_output=True,
             )
