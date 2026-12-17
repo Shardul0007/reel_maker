@@ -2,6 +2,9 @@
 
 Read this first. It is the context for anyone (or any Claude) working in this repo.
 
+> **Partner (APIs, AI and the app)? Your task list is [`docs/PARTNER_TASKS.md`](docs/PARTNER_TASKS.md). Start there.**
+> Shardul's video engine is on branch `shardul/video-engine` (not merged yet); don't edit `worker/render/` or `worker/jobs.py`.
+
 ## What we are building
 
 **reel_maker** is an app for small and mid-size physical shops in Delhi (blouse and clothing boutiques, jewellers, sweet shops, cafes, salons). A shop owner uploads photos and short videos of her shop, can speak instead of type, and gets ready-to-share Instagram posts and reels. She can edit every reel **scene by scene**.
@@ -14,6 +17,7 @@ Current goal: **a working demo in one week** (two people, each with Claude Code)
 
 | File | What it holds |
 | --- | --- |
+| `docs/PARTNER_TASKS.md` | **Partner's step-by-step checklist and every `TODO(partner)` in the code** |
 | `docs/TASKS.md` | Who owns what, the 7-day plan, what "done" means each day |
 | `docs/architecture.md` | How the system fits together, scene-based reels, smart edit, ideas mediator |
 | `docs/contracts.md` | **The shared interfaces**: reel/scene JSON, job types, provider interfaces, worker HTTP API, storage paths |

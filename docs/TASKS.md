@@ -18,6 +18,8 @@ Everything that turns assets and a reel spec into finished files.
 
 ### Partner: APIs, AI and the app
 
+Step-by-step checklist: [`docs/PARTNER_TASKS.md`](PARTNER_TASKS.md).
+
 Everything that talks to outside services, plus the screens.
 
 - **Accounts and keys** (day 1): Google AI Studio (add billing for Nano Banana 3, about ₹500), fal.ai ($10 credit), Sarvam (about ₹200), Supabase project, Cloudflare R2 bucket. Put keys only in `.env`; share them with Shardul privately (never in git, never in chat logs).
