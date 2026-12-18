@@ -95,6 +95,25 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
    (`music.duck`) and the start point (`music.start_s`). Changing music only remixes the final reel (scenes are
    reused), about 1 s. "No music" is also an option for owners who add trending audio inside Instagram.
 
+**P4d. Music and quick tips** (new, 18 Dec 2026; engine side done on `shardul/video-engine`).
+- In `reel_plan`, replace the style-only fallback with one call that also sets the music:
+  `from render.plan import finish_plan` then
+  `spec = finish_plan(spec, shop["category"], template, ai_style=..., ai_mood=..., instagram_audio=...)`.
+- Ask Gemini in `prompts/reel_script.md` for `music_mood` (one of the moods in `data/music.json`) and
+  `instagram_audio`: up to 3 popular songs that fit the reel, each `{song, why, search}`. These are suggestions
+  for the owner to add inside Instagram's music picker; they are never mixed into our video.
+- App, reel screen, "Music" sheet:
+  - "In the reel": the suggested library tracks (`music_suggestions` in the `reel_render` result) with a play
+    button, "upload your own", "no music"; sliders for music volume (`music.volume`) and voice volume
+    (`voice.volume`); "lower music when talking" (`music.duck`); start point (`music.start_s`).
+  - "Add in Instagram": the `instagram_audio` list with a copy button for the search phrase, and a note that
+    if they add a song in Instagram, they should pick "no music" here (so the two don't clash).
+  - Changing music queues `reel_render`; only the final mix is redone (about 1 s).
+- App, reel screen: show `tips` from the `reel_render` result ("Sujhav"), each with a button that opens that
+  scene's Customize panel at `field`.
+- New reel formats in `data/trend_templates.json`: `one-piece-three-looks` and `owner-says` (both `active: false`;
+  turn on when you like).
+
 **P5. Uploads to R2** (when the Cloudflare key arrives). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in R2 mode, and app uploads with presigned URLs. Keep the local mode working.
 
 **P6 (optional). Pika test.** Add `PIKA_API_KEY` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` ($0.20). Switch only if it clearly beats Turbo.

@@ -54,7 +54,11 @@ Everything that talks to outside services, plus the screens.
 - 18 Dec 2026 (Shardul), per-scene customization: every look field per scene (font, size, colours, box, drag
   position, tilt, animation, voice language), copy style between scenes, music library/volume/duck/start point,
   `data/customize.json` for the app's panel. App side is the partner's P4c.
-  Left: real Sarvam voice in a reel (needs partner's P2), then the pull request to `main`.
+- 18 Dec 2026 (Shardul), music and tips: mood-based track suggestions, loudness-matched mix with separate
+  voice and music volume, Instagram song suggestions (never mixed in), `scripts/add_music.py`, `render/plan.py`
+  `finish_plan()`, reel tips in every `reel_render` result, two new reel formats (off by default).
+  Real Sarvam reel through the job runner (merged with the partner's branch in a scratch copy): ₹0.26, 8.5 s.
+  Left: music tracks for the library, then the pull request to `main`.
 
 ## Seven days
 

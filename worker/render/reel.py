@@ -16,6 +16,7 @@ from storage import asset_path, save_generated
 
 from .ffmpeg import media_duration, run
 from .hashing import needs_render
+from .music import MUSIC_DIR, library
 from .scene import render_scene
 
 
@@ -32,22 +33,13 @@ class RenderReport:
         return round(sum(c.cost_inr for c in self.costs), 2)
 
 
-def music_library() -> list[dict]:
-    """Tracks in data/music.json that are actually present in data/music/."""
-    cat = REPO_ROOT / "data" / "music.json"
-    if not cat.exists():
-        return []
-    tracks = json.loads(cat.read_text(encoding="utf-8")).get("tracks", [])
-    return [t for t in tracks if (REPO_ROOT / "data" / "music" / t["file"]).exists()]
-
-
 def _music_path(spec: ReelSpec) -> Optional[Path]:
     track = spec.music.track
     if not track:
         return None
-    for t in music_library():               # a library track id
+    for t in library():                     # a library track id
         if t["id"] == track:
-            return REPO_ROOT / "data" / "music" / t["file"]
+            return MUSIC_DIR / t["file"]
     candidate = Path(track)
     if not candidate.is_absolute():
         candidate = REPO_ROOT / track
@@ -91,14 +83,19 @@ def render_reel(spec: ReelSpec, providers: Providers,
         if music:
             final = tmpdir / "final.mp4"
             fade_start = max(total - 1.0, 0)
-            bed = (f"[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={spec.music.volume},"
+            # Music is loudness-matched first (every track lands at the same level), so the volume slider means
+            # the same for every track; the voice has its own volume. Then the music ducks under the voice.
+            bed = (f"[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:{total + 1:.3f},"
+                   f"loudnorm=I=-16:TP=-2:LRA=11,aresample=44100,volume={spec.music.volume * 2.2:.3f},"
                    f"atrim=0:{total:.3f},afade=t=in:d=0.4,afade=t=out:st={fade_start:.3f}:d=1[bed];")
-            if spec.music.duck:   # lower the music whenever the voice is speaking
-                graph = ("[0:a]asplit=2[voice][key];" + bed +
+            vo = f"[0:a]volume={spec.voice.volume:.3f}"
+            if spec.music.duck:   # lower the music while someone speaks
+                graph = (vo + ",asplit=2[voice][key];" + bed +
                          "[bed][key]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[ducked];"
-                         "[voice][ducked]amix=inputs=2:duration=first:normalize=0[a]")
+                         "[voice][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
             else:
-                graph = bed + "[0:a][bed]amix=inputs=2:duration=first:normalize=0[a]"
+                graph = (vo + "[voice];" + bed +
+                         "[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
             run(["-i", str(joined), "-stream_loop", "-1", "-ss", f"{spec.music.start_s:.3f}", "-i", str(music),
                  "-filter_complex", graph,
                  "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",

@@ -84,6 +84,41 @@
         {"type": "real_clip", "shows": "shop front", "text": "shop name and area"}
       ],
       "example_link": null
+    },
+    {
+      "id": "one-piece-three-looks",
+      "name": "One piece, three looks",
+      "active": false,
+      "why": "Styling payoff in one reel: 'Ek blouse, teen Diwali plans' (office, puja, evening). Clothing-brand playbooks suggest it; saves and shares come from the variety (docs/reel-recipe.md).",
+      "pace": "fast, 2 to 3 s per look",
+      "text_style": "pop; one label per look ('Office', 'Puja', 'Party'), hook question first",
+      "music_mood": "upbeat",
+      "voice": "one line per look, or none",
+      "scene_pattern": [
+        {"type": "photo_zoom", "shows": "the piece alone", "text": "Ek blouse, *teen* plans?"},
+        {"type": "real_clip", "shows": "look 1 (worn or styled)", "text": "Office"},
+        {"type": "real_clip", "shows": "look 2", "text": "Puja"},
+        {"type": "real_clip", "shows": "look 3", "text": "Party"},
+        {"type": "photo_zoom", "shows": "shop front or the piece with sizes", "text": "Sizes available | *Paschim Vihar*"}
+      ],
+      "example_link": null
+    },
+    {
+      "id": "owner-says",
+      "name": "Owner talks: new arrivals",
+      "active": false,
+      "why": "Founder-led reels build trust for local shops; the owner's own voice (or her words read by the voice-over) with talking captions keeps sound-off viewers watching.",
+      "pace": "medium, 3 to 4 s per scene, cut on each sentence",
+      "text_style": "karaoke (talking captions), short headline on top",
+      "music_mood": "calm",
+      "voice": "every scene has a line, as the owner would say it",
+      "scene_pattern": [
+        {"type": "real_clip", "shows": "owner at the counter or hands holding the new piece", "text": "*Naya* stock aaya hai"},
+        {"type": "photo_zoom", "shows": "fabric close-up", "text": "Fabric | *pure silk*"},
+        {"type": "photo_zoom", "shows": "full piece", "text": "Sizes 32 to 44"},
+        {"type": "real_clip", "shows": "shop front", "text": "Aaj hi aaiye | *Paschim Vihar*"}
+      ],
+      "example_link": null
     }
   ]
 }

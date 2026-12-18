@@ -95,6 +95,7 @@ class ReelFormat(BaseModel):
 class ReelVoice(BaseModel):
     speaker: Optional[str] = None
     pace: float = 1.0
+    volume: float = Field(1.0, ge=0.0, le=2.0)   # voice-over loudness in the final mix (1 = as recorded)
 
 
 class ReelMusic(BaseModel):
@@ -102,6 +103,10 @@ class ReelMusic(BaseModel):
     volume: float = Field(0.18, ge=0.0, le=1.0)
     duck: bool = True             # lower the music while someone speaks
     start_s: float = Field(0.0, ge=0.0)   # where in the song to start (owner picks the best part)
+    mood: Optional[str] = None    # festive, upbeat, calm, romantic, devotional, lofi (data/music.json moods)
+    # Songs the owner can add inside Instagram when posting (Instagram licenses them there; we never put
+    # copyrighted songs into the video). Each: {"song": "...", "why": "...", "search": "..."}.
+    instagram_audio: list[dict] = Field(default_factory=list)
 
 
 class ReelSpec(BaseModel):

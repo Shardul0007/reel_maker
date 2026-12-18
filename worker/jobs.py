@@ -305,8 +305,13 @@ def handle_reel_render(job: dict, store, providers) -> dict:
     _save_spec(store, reel_id, spec, final_asset_id=final_id, status="ready")
     store.insert("reel_versions", {"reel_id": reel_id, "version": spec.version, "spec": spec.model_dump(mode="json")})
     notes = {s.id: s.render.error for s in spec.scenes if s.render.error}
+    from render.checks import reel_tips
+    from render.music import suggest_tracks
+    shop = (store.select("shops", id=spec.shop_id) or [{}])[0]
     return {"final_asset_id": final_id, "rendered": report.rendered, "reused": report.reused,
-            "seconds": report.seconds, "duration_s": report.duration_s, "notes": notes}
+            "seconds": report.seconds, "duration_s": report.duration_s, "notes": notes,
+            "tips": reel_tips(spec, shop.get("name") or ""),          # quick fixes the app can offer
+            "music_suggestions": suggest_tracks(spec, shop.get("category") or "")}
 
 
 HANDLERS: dict[str, Callable[[dict, object, object], dict]] = {

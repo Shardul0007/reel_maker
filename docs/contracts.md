@@ -14,8 +14,8 @@ Both people build against these. Change them only together, in the same PR as th
   "template_id": "japanese-text or null",
   "language": "hinglish",
   "format": { "width": 1080, "height": 1920, "fps": 30 },
-  "voice": { "speaker": "from SARVAM_TTS_SPEAKER", "pace": 1.0 },
-  "music": { "track": "library track id from data/music.json, an uploaded asset id, or null", "volume": 0.18, "duck": true, "start_s": 0 },
+  "voice": { "speaker": null, "pace": 1.0, "volume": 1.0 },
+  "music": { "track": "library track id (data/music.json), an uploaded asset id, or null", "volume": 0.18, "duck": true, "start_s": 0, "mood": "festive | upbeat | calm | romantic | devotional | lofi", "instagram_audio": [{"song": "...", "why": "...", "search": "..."}] },
   "text_style": "bold_center",
   "version": 3,
   "scenes": [ "Scene objects, in play order" ]
@@ -111,6 +111,10 @@ Allowed `field` values. Demo: `text.content`, `text.size`, `text.position`, `voi
 | `scene_ai_still` | `{reel_id, scene_id}` | scene `source.ai_still_asset_id` |
 | `scene_render` | `{reel_id, scene_id}` | scene `render` (creates voice, AI clip if missing) |
 | `reel_render` | `{reel_id, text_style?, copy_style?: {from, to[]}}` | renders scenes whose hash changed, joins, `reels.final_asset_id`. With `text_style` (owner picked another style): sets it, bumps `version`, redraws only the text (voice and AI clips reused, nothing paid, about 5 s) |
+
+`reel_render` result also carries `tips` (quick fixes: `render/checks.py`, each with `scene_id`, `level`, `en`, `hi`, `field`) and `music_suggestions` (up to 3 library tracks for the reel's mood).
+
+**Music** (`spec.music`, added 18 Dec 2026): library tracks are mixed in, loudness-matched, under the voice (ducked); `voice.volume` and `music.volume` are separate sliders. `instagram_audio` are song suggestions the owner adds inside Instagram; copyrighted songs are never mixed into the video.
 
 Status flow: `queued → running → done | failed`. The worker sets `started_at`, `finished_at`, `error`, increments `attempts` (max 2), and writes one `costs` row per paid model call.
 

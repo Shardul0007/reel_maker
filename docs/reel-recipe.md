@@ -56,9 +56,22 @@ sources agree on, and we label the rest as things to test.
   Baloo Da 2 (Bengali), Paaji 2 (Punjabi), Bhai 2 (Gujarati), Bhaina 2 (Odia), Thambi 2 (Tamil), Tammudu 2
   (Telugu), Tamma 2 (Kannada), Chettan 2 (Malayalam). All SIL OFL, in `fonts/`.
 
+## Music and tips (18 Dec 2026)
+
+- **In the reel:** library tracks only (licence allows commercial use), loudness-matched so one volume slider
+  means the same for every track, ducked under the Sarvam voice, with a limiter so nothing clips. Voice volume
+  is its own slider. Suggested by mood (festive, upbeat, calm, romantic, devotional, lofi) from the AI, the reel
+  format, the festival and the shop type.
+- **Popular songs:** suggested for the owner to add inside Instagram, which licenses them there. Never mixed in.
+- **Tips before posting** (`render/checks.py`): hook too long or starts with the shop name, first scene too long,
+  too many words for the scene's time, text under Instagram's caption or buttons, music louder than the voice,
+  more than 2 AI shots, reel longer than 45 s.
+- **Real Sarvam test (18 Dec 2026):** 3 scenes, Bulbul v4 voice plus Saaras word timings cost ₹0.26 and rendered
+  in 8.5 s; captions land on the spoken words; loudness about -13 LUFS.
+
 ## Still to do / test
 
-- **Real word timings:** wired; waits for the partner's `SarvamSTT.word_times` (P2).
+- **Real word timings:** done and tested live; Sarvam may split a word ("kaunsa" heard as "कौन सा"), so a word can light up a moment early.
 - **Loop ending:** end the last scene on the same framing as the first.
 - **Trending audio:** cannot be automated or licensed for business accounts; let the owner add it in Instagram.
 - **A/B test on the pilot shops:** one change at a time (hook text, style, length), measured by watch time and
