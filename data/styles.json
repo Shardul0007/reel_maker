@@ -1,0 +1,46 @@
+{
+  "_about": "Reel text styles the owner can pick from. The AI suggests one per reel (reel_plan.text_style); the owner can switch any time and only the text is redrawn (voice and AI clips are reused). Preview images: data/styles/<id>.jpg (made by worker/scripts/style_previews.py). Edited by hand; ids must match worker/render/captions.py.",
+  "default": "pop",
+  "styles": [
+    {
+      "id": "pop",
+      "name": "Bold",
+      "name_hi": "बोल्ड",
+      "looks_like": "Big white headline with a thick black outline. One key word in yellow. It pops in with a small bounce.",
+      "best_for": "Most reels: new arrivals, offers, the hook. Easy to read on any background.",
+      "spoken_captions": false
+    },
+    {
+      "id": "karaoke",
+      "name": "Talking captions",
+      "name_hi": "बोलते कैप्शन",
+      "looks_like": "The voice-over appears as captions, 2 to 3 words at a time, the word being spoken turns yellow and a little bigger. The headline stays at the top.",
+      "best_for": "Reels with a voice-over: owner talking, styling tips, 'one blouse, three looks'. Keeps people watching with the sound off.",
+      "spoken_captions": true
+    },
+    {
+      "id": "festive",
+      "name": "Festive",
+      "name_hi": "त्योहार",
+      "looks_like": "Elegant gold headline (Rozha One) with a deep maroon outline.",
+      "best_for": "Diwali, Karwa Chauth, weddings, Teej: festival collections and greetings.",
+      "spoken_captions": false
+    },
+    {
+      "id": "box",
+      "name": "Label",
+      "name_hi": "लेबल",
+      "looks_like": "Dark text on solid white boxes, key word in pink, like Instagram's own text.",
+      "best_for": "Busy shop footage where text must stand out; prices, timings, addresses.",
+      "spoken_captions": false
+    },
+    {
+      "id": "clean",
+      "name": "Minimal",
+      "name_hi": "सादा",
+      "looks_like": "Smaller white text with a soft shadow that fades in.",
+      "best_for": "Premium or calm looks: jewellery, cafes, salons. Lets the picture speak.",
+      "spoken_captions": false
+    }
+  ]
+}

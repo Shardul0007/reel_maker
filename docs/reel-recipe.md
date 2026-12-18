@@ -36,10 +36,19 @@ sources agree on, and we label the rest as things to test.
 - **Offer sticker:** `[[20% OFF]]` makes a tilted round badge that pops in with a sound.
 - **Sound effects:** made by FFmpeg itself (nothing to license), at most two per scene.
 
+## Styles: AI suggests, owner decides (18 Dec 2026)
+
+- The catalogue is `data/styles.json` (names in English and Hindi, what it looks like, what it suits) with preview
+  images in `data/styles/` (`worker/scripts/style_previews.py`).
+- `reel_plan` (Gemini) picks a style; if it gives none or an unknown id, `render/styles.py` picks by simple rules:
+  festival words -> festive; most scenes voiced -> talking captions; jeweller/cafe/salon -> minimal; else bold.
+- The owner can switch any time: a `reel_render` job with `text_style` redraws only the text, about 5 s, free.
+- Talking captions use Sarvam word timings (Saaras v4 on our own Bulbul audio, about ₹0.03 a line, cached);
+  without them the words are spread over where the voice actually speaks (FFmpeg silencedetect, free).
+
 ## Still to do / test
 
-- **Real word timings:** karaoke spreads words evenly over the voice line. When Sarvam returns word timestamps
-  (or we run a small aligner), captions will land exactly on each word.
+- **Real word timings:** wired; waits for the partner's `SarvamSTT.word_times` (P2).
 - **Loop ending:** end the last scene on the same framing as the first.
 - **Trending audio:** cannot be automated or licensed for business accounts; let the owner add it in Instagram.
 - **A/B test on the pilot shops:** one change at a time (hook text, style, length), measured by watch time and

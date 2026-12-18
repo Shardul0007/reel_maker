@@ -47,6 +47,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - Done when: a 3-second test clip comes back from a still at `480P` (costs $0.075), and `GET /health` shows video as `live`.
 
 **P2. Sarvam and Gemini providers** (`sarvam.py`, `gemini.py`), if not done yet. The checklist is in "Day 2" and "Day 3" below. Set `SARVAM_TTS_SPEAKER`. The video engine needs real TTS to time scenes.
+- Also `SarvamSTT.word_times(audio)` (new optional method in `providers/base.py`, 18 Dec 2026): POST `https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe`, `language_code`, `timestamp_granularity=word`, the WAV as `file`. Return `ProviderResult(data=response["words"], cost_inr=minutes * INR_PER_MINUTE_STT)`. Docs: docs.sarvam.ai, "Word-Level Timestamps". This makes the "Talking captions" style land exactly on each spoken word (Bulbul itself gives no timings). Until then the engine spreads words over the speech, so nothing breaks.
 
 **P3. Prompts for AI scenes.**
 - `prompts/reel_script.md`: at most 2 `ai_shot` scenes per reel, 3 to 6 s each. `ai_prompt` describes a mood scene: never the product, no people, no text.
@@ -58,6 +59,12 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   - "Video banao (about ₹19, about 30 s)": queues `scene_render`;
   - "Photo hi theek hai (free)": sets `source.ai_use_still = true`, then queues `scene_render`.
 - Show the job status while it runs. One redo, then it counts against `FREE_REDOS_PER_ITEM`.
+
+**P4b. App: style picker** (reel preview screen).
+- Read `data/styles.json`: show each style's `name_hi` / `name`, `looks_like`, `best_for` and the preview image `data/styles/<id>.jpg` (copy them into `app/public/styles/`).
+- Put the reel's current `text_style` (the AI's suggestion) first, marked "AI ka sujhav".
+- On tap: insert a `reel_render` job with `payload: {reel_id, text_style: "<id>"}`. It takes about 5 s and costs nothing (only text is redrawn). Show the new reel when the job is done.
+- Owner can still edit each scene's text as before (smart edit); the style applies to the whole reel.
 
 **P5. Uploads to R2** (when the Cloudflare key arrives). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in R2 mode, and app uploads with presigned URLs. Keep the local mode working.
 
@@ -95,7 +102,11 @@ For P3 (prompts), please have Gemini write scene text with this markup. Details:
 - `kicker | headline` = small label above the big line, for example `नया | *दिवाली* कलेक्शन`
 - `[[20% OFF]]` = offer sticker; only owner-confirmed offers (set `needs_owner_confirmation`)
 - Scene 1 is the hook: a question or a bold claim, at most 6 words, no shop name or logo first
-- `text_style`: `pop` (default), `karaoke` (when the voice says the words), `festive` (festival reels), `box`, `clean`
+- `text_style`: the AI picks one per reel in `reel_plan` (and a one-line reason for the app). Ids and what each
+  looks like: `data/styles.json`. In short: `pop` = bold headline that pops in (default); `karaoke` = "talking
+  captions", the voice-over shown word by word as it is spoken, with the headline on top (pick it when most scenes
+  have a voice line); `festive` = gold festival look; `box` = text on white labels; `clean` = small and calm
+  (jewellers, cafes, salons). The owner can switch it later (P4b).
 
 ## How to work
 
