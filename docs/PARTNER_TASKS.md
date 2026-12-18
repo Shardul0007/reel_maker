@@ -114,6 +114,15 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
   (`voice.style`) in each scene editor.
 
+**P0c. Lip sync for the character's lines** (18 Dec 2026, Shardul; engine done, tested live: about Rs 21 a talking
+shot including its new first frame and clip; the lip sync itself about Rs 2)
+- The story planner returns `speaker` per shot (`character`, `narrator`, `other`). When the character speaks on
+  screen, `story_to_spec` sets `source.lip_sync`, asks for chest-up framing with her face clear, and the text goes
+  to the lower third. After the clip is made, `render/lipsync.py` (LatentSync on fal) syncs her mouth to the voice.
+  If it fails, the shot keeps the plain clip.
+- App: a "Bolti hui" (speaking) toggle per scene in the scene editor (`source.lip_sync`).
+- Ideas from the repo research (not built yet, decide together): `docs/reel-repos-research.md`.
+
 **P0a. Story reels: the new main reel flow** (18 Dec 2026, Shardul; engine done, tested live: 5 shots, 17 s, Rs 81)
 Shardul decided: reels are made fresh by the AI from a story, not cut from uploaded clips, and the product may be
 AI-enhanced as long as its design stays recognisable (golden rule 1 is changed in `CLAUDE.md`).
