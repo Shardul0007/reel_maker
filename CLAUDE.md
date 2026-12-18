@@ -3,6 +3,7 @@
 Read this first. It is the context for anyone (or any Claude) working in this repo.
 
 > **Partner (APIs, AI and the app)? Your task list is [`docs/PARTNER_TASKS.md`](docs/PARTNER_TASKS.md). Start there.**
+> **Video model decided 18 Dec 2026: H3 Max Turbo on fal.** Remaining video work and who does what: "Video work split" in `docs/PARTNER_TASKS.md`.
 > Shardul's video engine is on branch `shardul/video-engine` (not merged yet); don't edit `worker/render/` or `worker/jobs.py`.
 
 ## What we are building
@@ -33,7 +34,7 @@ Current goal: **a working demo in one week** (two people, each with Claude Code)
 ```
 app/        Next.js web app (installable on phones). Owner: partner.
 worker/     Python service: AI calls, image and video work, rendering. Shared, see below.
-  worker/providers/   API clients (Gemini, Nano Banana 3, Hailuo on fal, Sarvam). Owner: partner.
+  worker/providers/   API clients (Gemini, Nano Banana 3, H3 Max Turbo on fal, Sarvam). Owner: partner.
   worker/ai/          Gemini tasks that use prompts/. Owner: partner.
   worker/render/      Scene and reel rendering, compositing, cut-out. Owner: Shardul.
   worker/jobs.py      Job runner. Owner: Shardul.
@@ -60,7 +61,7 @@ docs/       Everything we decided.
 | --- | --- | --- |
 | Shop memory, ideas, captions, summaries, smart edit | Gemini 3.1 Flash-Lite (`gemini-3.1-flash-lite`) | Free tier while building |
 | Post backgrounds, AI-scene stills | Nano Banana 3 (`gemini-nano-banana-3`), 1K | About ₹3 per image |
-| AI video shots (no product) | Hailuo 2.3 Fast, standard 768p, image-to-video, on fal | $0.19 (about ₹18) per 6 s |
+| AI video shots (no product) | H3 Max Turbo, 768p, image-to-video, on fal (`minimax/h3-max-turbo/image-to-video`); fallback MiniMax H3. Tested 18 Dec 2026: `docs/video-model-test.md` | $0.04 per second (about ₹19 per 5 s); about 25 s per clip |
 | Owner's voice notes to text | Sarvam Saaras | About ₹0.5 a minute |
 | Voiceover and read-back | Sarvam Bulbul v4 | ₹2 per 1,000 characters |
 | Product cut-out | BiRefNet via `rembg` | Free |

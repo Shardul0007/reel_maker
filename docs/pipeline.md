@@ -37,7 +37,7 @@ Decided 17 Dec 2026. Based on the partner's first draft, with changes listed at 
 - **Preview**: real-clip scenes show a frame from her video (free); AI scenes show one Nano Banana 3 still (about ₹3) before any video is paid for.
 - **Render**:
   - real clips from her videos, photos with slow zoom and pan (free);
-  - at most 2 AI mood shots without the product: Nano Banana 3 still, then Hailuo 2.3 Fast (about ₹18 per 6 s);
+  - at most 2 AI mood shots without the product: Nano Banana 3 still, then H3 Max Turbo (about ₹19 per 5 s, about 25 s to make); or the still with a slow zoom (free);
   - voice per scene from Sarvam Bulbul v4 (under ₹1 per reel);
   - music and text; FFmpeg joins everything.
 - **Scene editing after render**: open a scene and edit its fields, or use **smart edit**: type or say "text bada karo", "background red karo", "bolo flat 20% off". Gemini turns it into a change to that scene only. Only that scene re-renders.
@@ -54,7 +54,7 @@ Decided 17 Dec 2026. Based on the partner's first draft, with changes listed at 
 | --- | --- | --- |
 | Nano Banana 2 or Seedream | Nano Banana 3 | Half the price of Nano Banana 2, newer |
 | AI redraws the product in a new setting | Product pasted back on top | AI changes embroidery and colours; owners notice |
-| Veo, Kling or Seedance | Hailuo 2.3 Fast | About ₹18 per clip; Seedance about ₹212 |
+| Veo, Kling, Seedance or Hailuo | H3 Max Turbo | About ₹19 per 5 s and fast; same picture as MiniMax H3 in our test; Seedance about ₹212 |
 | AI presenter reel (₹100 to ₹265) | Not in the demo | Expensive; Hindi lip-sync unreliable |
 | Preview still for every scene | Stills only for AI scenes | Real clips already give a free frame |
 | Keys in hosting settings | Keys only on the server | Keys in app code can be stolen |
