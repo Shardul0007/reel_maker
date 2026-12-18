@@ -48,6 +48,9 @@ Everything that talks to outside services, plus the screens.
 - 18 Dec 2026 (Shardul), new reel look (`render/captions.py`, `render/sfx.py`, `docs/reel-recipe.md`):
   display fonts, five text styles, pop-in and word-by-word captions, offer sticker, hook punch-in, pop and whoosh
   sounds. Compare with `scripts/demo_new_look.py`.
+- 18 Dec 2026 (Shardul), styles the owner can choose: `data/styles.json` catalogue and previews, AI pick with
+  rule-based fallback (`render/styles.py`), restyle through `reel_render` (about 5 s, free), talking captions timed
+  from Sarvam word timings (`render/words.py`) with a free fallback.
   Left: real Sarvam voice in a reel (needs partner's P2), then the pull request to `main`.
 
 ## Seven days

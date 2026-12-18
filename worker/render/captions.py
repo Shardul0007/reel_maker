@@ -33,7 +33,7 @@ from config import REPO_ROOT
 from .text_overlay import visual_len
 
 FONTS_DIR = REPO_ROOT / "fonts"
-CAPTIONS_VERSION = 2  # bump when the look changes, so cached scene renders are redone
+CAPTIONS_VERSION = 3  # bump when the look changes, so cached scene renders are redone
 
 ALIASES = {"bold_center": "pop", "label_boxed": "box", "thin_minimal": "clean"}
 
@@ -147,6 +147,11 @@ def word_groups(text: str, size: int = 3) -> list[list[tuple[str, bool]]]:
     return pages
 
 
+def spoken_words(text: str) -> list[str]:
+    """The words a spoken-word caption shows, in order (markup removed)."""
+    return [w for page in word_groups(text) for w, _ in page]
+
+
 def _word_times(words: list[str], start: float, end: float) -> list[tuple[float, float]]:
     """Spread words over [start, end] by visual length. Stand-in until TTS gives word timestamps."""
     weights = [max(2, visual_len(w)) + 2 for w in words]
@@ -161,10 +166,17 @@ def _word_times(words: list[str], start: float, end: float) -> list[tuple[float,
 def build_ass(text: str, width: int, height: int, duration: float, size: str = "m",
               position: str = "center", style: str = "pop", voice_s: Optional[float] = None,
               sticker: Optional[str] = None, sticker_color: str = "E53935", accent: Optional[str] = None,
-              still: bool = False, sticker_xy: tuple[float, float] = (0.22, 0.66)) -> str:
-    """Full ASS document for one scene (or one post when still=True: no animation, everything visible)."""
+              still: bool = False, sticker_xy: tuple[float, float] = (0.22, 0.66),
+              spoken: Optional[str] = None, times: Optional[list[tuple[float, float]]] = None) -> str:
+    """Full ASS document for one scene (or one post when still=True: no animation, everything visible).
+
+    Spoken-word styles (karaoke): `spoken` is the voice line, shown as captions at the bottom in time with
+    `times` (one (start, end) per word, from render/words.py); `text` stays as a headline. Without `spoken`,
+    the text itself is shown word by word."""
     look = look_for(style)
     hl = accent or look.highlight
+    if look.anim == "words" and spoken and position in ("bottom", "footer"):
+        position = "top"            # the spoken captions use the lower part of the screen
     scale, chars = SIZES.get(size, SIZES["m"])
     fs = round(width * scale)
     chars = max(8, round(chars * 1.0))
@@ -212,8 +224,12 @@ def build_ass(text: str, width: int, height: int, duration: float, size: str = "
         y += fs * 0.9
 
     if look.anim == "words" and not still:
-        events += _karaoke_events(body, look, hl, fs, width, height, duration, voice_s, ts)
-        lines = []
+        if spoken and spoken.strip():
+            events += _karaoke_events(spoken, look, hl, round(width * SIZES["m"][0]), width, height, duration,
+                                      voice_s, ts, times)
+        else:
+            events += _karaoke_events(body, look, hl, fs, width, height, duration, voice_s, ts, times)
+            lines = []
 
     for i, line in enumerate(lines):
         delay = 0 if still else int(i * 110)
@@ -232,20 +248,23 @@ def build_ass(text: str, width: int, height: int, duration: float, size: str = "
         events.append(f"Dialogue: 1,{ts(0)},{end},Main,,0,0,0,,{{\\an8\\pos({cx},{round(y)}){anim}}}{body_txt}")
         y += line_h
 
+    if sticker and spoken and look.anim == "words" and sticker_xy == (0.22, 0.66):
+        sticker_xy = (0.22, 0.52)       # keep the badge clear of the spoken captions
     if sticker:
         events += _sticker_events(sticker, width, height, ts(0), end, sticker_color, still, sticker_xy)
     return head + "\n".join(events) + "\n"
 
 
 def _karaoke_events(body: str, look: Look, hl: str, fs: int, width: int, height: int, duration: float,
-                    voice_s: Optional[float], ts) -> list[str]:
+                    voice_s: Optional[float], ts, times: Optional[list[tuple[float, float]]] = None) -> list[str]:
     """One event per spoken word: its whole 3-word page shown, the current word highlighted and bigger."""
     pages = word_groups(body)
     flat = [w for page in pages for w, _ in page]
     if not flat:
         return []
-    span_end = min(duration - 0.1, voice_s + 0.05 if voice_s else duration * 0.9)
-    times = _word_times(flat, 0.1, max(0.6, span_end))
+    if not times or len(times) != len(flat):
+        span_end = min(duration - 0.1, voice_s + 0.05 if voice_s else duration * 0.9)
+        times = _word_times(flat, 0.1, max(0.6, span_end))
     cx, y = round(width * 0.47), round(height * 0.70)
     out, k = [], 0
     for p, page in enumerate(pages):
@@ -261,7 +280,7 @@ def _karaoke_events(body: str, look: Look, hl: str, fs: int, width: int, height:
                     tag = f"\\1c{ass_color(hl if is_hl else look.text)}\\fscx100\\fscy100"
                 parts.append("{" + tag + "}" + _escape(w))
             pop = "\\fscx80\\fscy80\\t(0,90,\\fscx100\\fscy100)" if j == 0 else ""
-            out.append(f"Dialogue: 1,{ts(a)},{ts(b)},Main,,0,0,0,,{{\\an5\\pos({cx},{y}){pop}}}" + " ".join(parts))
+            out.append(f"Dialogue: 1,{ts(a)},{ts(b)},Main,,0,0,0,,{{\\an5\\pos({cx},{y})\\fs{fs}{pop}}}" + " ".join(parts))
             k += 1
     return out
 

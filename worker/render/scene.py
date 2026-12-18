@@ -17,8 +17,9 @@ from storage import asset_path, save_generated
 
 from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
-from .captions import ass_filter, build_ass, sfx_cues
+from .captions import ass_filter, build_ass, look_for, sfx_cues, spoken_words
 from .sfx import sfx_inputs_and_graph
+from .words import word_timings
 
 ZOOM = 0.12  # how far photo scenes zoom or pan
 # Gentle motion only (docs/video-model-test.md): fine detail is redrawn when the camera moves a lot.
@@ -170,10 +171,15 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             # --- text: ASS captions drawn by libass (animated, Hindi shaped by HarfBuzz) ---
             tags = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
             text = scene.text.content.strip()
-            if text:
+            spoken = scene.voice.line.strip() if (scene.voice.line and voice_path
+                                                    and look_for(spec.text_style).anim == "words") else None
+            times = (word_timings(spoken_words(spoken), voice_path, scene.voice.audio_asset_id, providers, costs)
+                     if spoken else None)
+            if text or spoken:
                 ass = tmpdir / "text.ass"
                 ass.write_text(build_ass(text, w, h, duration, scene.text.size, scene.text.position,
-                                         spec.text_style, voice_s=scene.voice.audio_duration_s), encoding="utf-8")
+                                         spec.text_style, voice_s=scene.voice.audio_duration_s,
+                                         spoken=spoken, times=times), encoding="utf-8")
                 graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
             else:
                 graph.append(f"[v0]{tags}[v]")

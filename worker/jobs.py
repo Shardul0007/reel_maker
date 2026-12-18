@@ -287,6 +287,10 @@ def handle_reel_render(job: dict, store, providers) -> dict:
 
     reel_id = job["payload"]["reel_id"]
     _, spec = _load_reel(store, reel_id)
+    if job["payload"].get("text_style"):   # owner picked another style: only text is redrawn, nothing paid
+        from render.styles import restyle
+        spec = restyle(spec, job["payload"]["text_style"])
+        spec.version += 1
     store.update("reels", {"id": reel_id}, {"status": "rendering"})
     try:
         spec, final_id, report = render_reel(spec, providers)
