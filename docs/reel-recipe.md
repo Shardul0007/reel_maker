@@ -52,8 +52,9 @@ sources agree on, and we label the rest as things to test.
   tilt, animation, and the voice language (Sarvam's 11). Manual panel or AI edit write the same fields.
 - "Copy style to..." copies one scene's look to others, like Excel's format painter.
 - Background music: library tracks (`data/music.json`), the owner's own track, volume, duck under voice, start point.
-- Other Indian scripts render with the system's font for now; Baloo 2's sister fonts (Baloo Thambi 2 for Tamil, Baloo
-  Da 2 for Bengali, and so on) are wired in and used as soon as their files are in `fonts/`.
+- Every Indian script Sarvam speaks uses Baloo 2's matching font, so the look stays the same in any language:
+  Baloo Da 2 (Bengali), Paaji 2 (Punjabi), Bhai 2 (Gujarati), Bhaina 2 (Odia), Thambi 2 (Tamil), Tammudu 2
+  (Telugu), Tamma 2 (Kannada), Chettan 2 (Malayalam). All SIL OFL, in `fonts/`.
 
 ## Still to do / test
 
