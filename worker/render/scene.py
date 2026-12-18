@@ -149,6 +149,19 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
     return asset_path(spec.shop_id, src.ai_clip_asset_id)
 
 
+SHOT_PUNCH, SHOT_PUNCH_S, SHOT_DRIFT = 0.14, 0.28, 0.05
+
+
+def _shot_energy(w: int, h: int, duration: float, hook: bool) -> str:
+    """Story shots open with a quick zoom-punch (and a soft flash between shots), then keep a slow push-in, so
+    cuts land with impact and nothing feels static. Applied on top of the AI clip's own motion."""
+    z = f"(1+{SHOT_PUNCH}*pow(max(0\\,1-t/{SHOT_PUNCH_S})\\,2)+{SHOT_DRIFT}*t/{max(duration, 0.1):.3f})"
+    chain = f",scale=w=trunc({w}*{z}/2)*2:h=trunc({h}*{z}/2)*2:eval=frame,crop={w}:{h},setsar=1"
+    if not hook:
+        chain += ",fade=t=in:st=0:d=0.12:color=white"
+    return chain
+
+
 def _ensure_product(scene: Scene, spec: ReelSpec, h: int) -> Optional[Path]:
     """The owner's product, cut out (original pixels, only scaled) with a soft shadow, as a cached PNG."""
     src = scene.source
@@ -225,6 +238,8 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             transfer = hdr_transfer(src)
             tone = hdr_to_sdr(transfer) if transfer else ""
             vchain = f"{tone}{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
+            if scene.type == "ai_shot" and scene.source.ai_motion:   # story shots: energy between shots
+                vchain += _shot_energy(w, h, duration, hook)
         if scene.transition == "fade":
             vchain += ",fade=t=in:st=0:d=0.3"
         product = _ensure_product(scene, spec, h)
@@ -254,7 +269,9 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
                      if spoken else None)
             if text and style == "poster" and not spoken:     # layered ad design (render/poster.py)
                 ass = tmpdir / "text.ass"
-                ass.write_text(poster_ass(text, w, h, duration, brand=spec.brand_name, brand_local=spec.brand_local,
+                ends = bool(spec.scenes) and scene.id in (spec.scenes[0].id, spec.scenes[-1].id)
+                ass.write_text(poster_ass(text, w, h, duration, brand=spec.brand_name if ends else None,
+                                          brand_local=spec.brand_local if ends else None,
                                           scale=float(scene.text.scale or 1.0), dim_top=0.42), encoding="utf-8")
                 graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
             elif text or spoken:

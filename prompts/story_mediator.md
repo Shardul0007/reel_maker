@@ -13,7 +13,7 @@ Festival: {{festival}}
 Write ONE reel as a tiny story of {{shots}} shots, about {{seconds}} seconds in total. Every shot is generated fresh by an AI image model (first frame) and then an AI video model (motion), so describe what the camera sees, not what to cut from footage.
 
 Story arc:
-1. **hook** (2 to 3 s): a relatable problem, a question, a surprise or a strong visual. Motion from frame one. No shop name, no logo.
+1. **hook** (2 to 3 s): a relatable problem, a question, a surprise or a strong visual, with BIG motion from frame one (something falls, spins, bursts, is thrown, a fast whip or crash zoom). A close, expressive shot, not a wide calm room. No shop name, no logo.
 2. **build**: tension or desire; the product appears.
 3. **reveal**: the product's best detail, close and beautiful (craft, texture, shine, steam, sparkle).
 4. **proof**: the result in real life: worn, served, gifted, a happy customer, a before/after.
@@ -24,11 +24,13 @@ Pick a concept that fits the shop and topic, for example: problem and solution, 
 For every shot write:
 - `first_frame`: one vivid sentence for a 9:16 photograph: subject, setting, light, colours, lens. Indian setting and people where they fit. If `product` is true, the shop's attached product is in this frame (worn, held, displayed or close-up); say where.
 - `camera`: one real camera move (push-in, dolly back, orbit, macro slide, crane up, handheld follow, whip pan).
-- `action`: what moves in the 3 to 4 seconds (a person turns, fabric swirls, steam rises, petals fall, lights twinkle). Real motion, not a still.
+- `action`: what visibly moves in the 3 seconds, starting immediately (a person turns, fabric swirls, steam rises, petals fall, lights twinkle). Real motion, not a still.
 - `text`: on-screen text, poster markup `kicker | headline | sub` (1 to 3 parts), headline at most 5 words with one `*key word*`. Roman Hinglish unless the shop's language says otherwise.
-- `voice`: one short spoken line (under 12 words), natural {{shop.language}} as a friendly shop owner or narrator would say it.
+- `voice`: one short spoken line (5 to 9 words, so the shot stays about 3 s), natural {{shop.language}} as a friendly shop owner or narrator would say it.
 - `seconds`: 2.5 to 4.
 - `product`: true when the product is in the frame.
+
+Vary the camera from shot to shot (never the same move twice in a row) and keep the colour palette consistent across shots (say it in each `first_frame`).
 
 Rules: no prices or offers (only the owner adds those). No other brands, no celebrities, no text inside the image. Keep the product's design as it is in the photo.
 

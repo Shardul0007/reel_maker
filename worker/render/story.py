@@ -47,6 +47,9 @@ STORY_SCHEMA = {
     "required": ["title", "concept", "shots"],
 }
 
+# The image model drifts to Western shops and people unless told; the shops are in Delhi.
+INDIA = ". Set in Delhi, India: an Indian shop or home, any people are Indian."
+
 FALLBACK = {   # mock mode and a safety net if the mediator returns nothing usable
     "title": "Is Diwali, sabse alag",
     "concept": "A bride-to-be can't decide what to wear for Diwali; one blouse from the boutique makes her the star.",
@@ -103,7 +106,7 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
     k = 0
     for i, shot in enumerate(story["shots"][:6]):
         product = bool(shot.get("product")) and product_asset_ids
-        src = {"ai_prompt": shot["first_frame"],
+        src = {"ai_prompt": shot["first_frame"].rstrip(". ") + INDIA,
                "ai_motion": f"{shot.get('camera', '').strip()}; {shot.get('action', '').strip()}".strip("; ")}
         if product:
             src.update(product_asset_id=product_asset_ids[k % len(product_asset_ids)], product_mode="staged")
@@ -111,8 +114,9 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
         scenes.append({
             "id": f"s{i + 1}", "type": "ai_shot",
             "duration_s": max(2.5, min(6.0, float(shot.get("seconds") or 3.5))),
-            "text": {"content": shot.get("text") or "", "position": "top",
-                     "style": "poster" if shot.get("role") in ("hook", "cta") else "pop"},
+            # every shot uses the poster layers (kicker | headline | ribbon); the shop's tab only on the first and last
+            "text": {"content": shot.get("text") or "", "position": "top", "style": "poster",
+                     "scale": 1.25 if shot.get("role") in ("hook", "cta") else 1.1},
             "voice": {"line": (shot.get("voice") or None) if voice else None},
             "source": src,
         })

@@ -23,6 +23,7 @@ def scene_hash(scene: Scene, spec: ReelSpec) -> str:
         "brand": [spec.brand_name, spec.brand_local],
         "captions": CAPTIONS_VERSION,                       # new caption look -> re-render
         "hook": bool(spec.scenes) and spec.scenes[0].id == scene.id,   # first scene gets the punch-in
+        "last": bool(spec.scenes) and spec.scenes[-1].id == scene.id,  # poster brand tab on the first and last
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

@@ -28,3 +28,14 @@ def test_story_reel_renders_in_mock_mode(tmp_path, monkeypatch):
     spec, final, report = render_reel(spec, p)
     assert storage.asset_path("s", final).exists() and len(report.rendered) == 5
     assert all(s.source.ai_clip_asset_id for s in spec.scenes)   # every shot got its own fresh clip
+
+
+def test_ai_music_prompt_and_no_key(monkeypatch):
+    from render import ai_music
+    from models import ReelSpec
+    spec = ReelSpec.model_validate({"id": "r", "shop_id": "s", "music": {"mood": "festive"},
+                                    "scenes": [{"id": "s1", "type": "photo_zoom"}]})
+    prompt = ai_music.music_prompt(spec, "Diwali blouse transformation")
+    assert "dhol" in prompt and "no vocals" in prompt and "Diwali blouse" in prompt
+    monkeypatch.setattr(ai_music, "has_key", lambda name: False)
+    assert ai_music.add_ai_music(spec).music.track is None          # mock mode: no music, no error

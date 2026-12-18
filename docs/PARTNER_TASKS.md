@@ -109,6 +109,12 @@ AI-enhanced as long as its design stays recognisable (golden rule 1 is changed i
 - App: show the story (concept + shots) before spending; each shot card has the first frame, "Shot badlo"
   (edit first frame / camera / action, re-makes only that shot, about Rs 15) and the text and voice editors.
 - Cost: about Rs 16 a shot (Rs 3.4 image + Rs 11 to 14 video). Count it against the shop's monthly limit.
+- Music: `render/ai_music.py` `add_ai_music(spec, story["concept"], costs)` makes a fresh instrumental for the
+  reel with Lyria 3 on fal (about ₹3.7, commercial use, no vocals), levelled and lowered under the voice. Call it
+  after `story_to_spec`; log its cost. The owner can still pick a library track or upload one instead.
+- Tuned 18 Dec 2026 after the first live reel: every shot uses the poster layers (shop tab on the first and last),
+  shots open with a zoom-punch and a soft flash and keep a slow push-in, the hook asks for big motion, voice lines
+  are 5 to 9 words, and every first frame is set in Delhi with Indian people (the model drifted to a Western shop).
 - Try it: `python scripts/story_reel.py PRODUCT.png "Diwali blouse collection" --shop "..." --festival diwali`.
 
 **P0. Fix now: why reels came out flat and AI video was never used** (found 18 Dec 2026, Shardul)
