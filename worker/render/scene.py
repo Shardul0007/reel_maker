@@ -17,7 +17,8 @@ from storage import asset_path, save_generated
 
 from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
-from .text_overlay import render_text_png
+from .captions import ass_filter, build_ass, sfx_cues
+from .sfx import sfx_inputs_and_graph
 
 ZOOM = 0.12  # how far photo scenes zoom or pan
 # Gentle motion only (docs/video-model-test.md): fine detail is redrawn when the camera moves a lot.
@@ -33,7 +34,11 @@ def _cover(w: int, h: int) -> str:
             f"crop={w}:{h},setsar=1")
 
 
-def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int) -> str:
+PUNCH = 0.10      # hook scenes: a quick 10% punch-in over the first 6 frames, so there is motion on frame one
+PUNCH_FRAMES = 6
+
+
+def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int, punch: bool = False) -> str:
     n = max(frames, 1)
     centre_x, centre_y = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
     if zoom == "out":
@@ -44,6 +49,8 @@ def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int) -> str:
         z, x, y = f"{1 + ZOOM}", f"(iw-iw/zoom)*on/{n}", centre_y
     else:  # "in"
         z, x, y = f"1+{ZOOM}*on/{n}", centre_x, centre_y
+    if punch:
+        z = f"({z})*(1+{PUNCH}*min(on/{PUNCH_FRAMES},1))"
     # Upscale 2x first: zoompan on a larger frame avoids visible jitter.
     return f"{_cover(w * 2, h * 2)},zoompan=z='{z}':x='{x}':y='{y}':d=1:s={w}x{h}:fps={fps}"
 
@@ -124,6 +131,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
         # --- visual input (input 0) ---
         clip = _ensure_ai_clip(scene, spec, providers, costs) if scene.type == "ai_shot" else None
         tone = ""
+        hook = bool(spec.scenes) and spec.scenes[0].id == scene.id
         if scene.type == "photo_zoom" or (scene.type == "ai_shot" and clip is None):
             if scene.type == "ai_shot":  # the still with a slow zoom (free)
                 src = asset_path(spec.shop_id, scene.source.ai_still_asset_id)
@@ -132,7 +140,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             else:
                 src = asset_path(spec.shop_id, scene.source.asset_id)
             inputs = ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(src)]
-            vchain = _zoompan(scene.source.zoom, w, h, fps, frames)
+            vchain = _zoompan(scene.source.zoom, w, h, fps, frames, punch=hook)
         else:
             if scene.type == "real_clip":
                 if not scene.source.asset_id:
@@ -159,37 +167,47 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             graph = [f"[0:v]{vchain}[v0]"]
             next_input = 1
 
-            # --- text overlay ---
-            if scene.text.content.strip():
-                png = tmpdir / "text.png"
-                png.write_bytes(render_text_png(scene.text.content, scene.text.position, scene.text.size,
-                                                spec.text_style, w, h))
-                inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(png)]
-                graph.append(f"[{next_input}:v]format=rgba,fade=t=in:st=0.1:d=0.3:alpha=1[t]")
-                graph.append("[v0][t]overlay=0:0:format=auto,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[v]")
-                next_input += 1
+            # --- text: ASS captions drawn by libass (animated, Hindi shaped by HarfBuzz) ---
+            tags = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+            text = scene.text.content.strip()
+            if text:
+                ass = tmpdir / "text.ass"
+                ass.write_text(build_ass(text, w, h, duration, scene.text.size, scene.text.position,
+                                         spec.text_style, voice_s=scene.voice.audio_duration_s), encoding="utf-8")
+                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
             else:
-                graph.append("[v0]format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[v]")
+                graph.append(f"[v0]{tags}[v]")
 
             # --- audio: voice padded to the scene length, or silence ---
             if voice_path:
                 inputs += ["-i", str(voice_path)]
                 graph.append(f"[{next_input}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                             f"apad=whole_dur={duration:.3f}[a]")
+                             f"apad=whole_dur={duration:.3f}[a0]")
             else:
                 inputs += ["-f", "lavfi", "-t", f"{duration:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
-                graph.append(f"[{next_input}:a]anull[a]")
+                graph.append(f"[{next_input}:a]anull[a0]")
+            next_input += 1
+
+            # --- sound effects: whoosh on the hook, pop when text or a sticker lands ---
+            s_in, s_graph, s_labels = sfx_inputs_and_graph(sfx_cues(text, spec.text_style, hook), next_input)
+            if s_labels:
+                inputs += s_in
+                graph += s_graph
+                graph.append(f"[a0]{''.join(s_labels)}amix=inputs={1 + len(s_labels)}:duration=first:normalize=0,"
+                             f"atrim=0:{duration:.3f}[a]")
+            else:
+                graph.append("[a0]anull[a]")
 
             out = tmpdir / "scene.mp4"
             cmd = [*inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
                    *scene_output_args(w, h, fps, duration), str(out)]
             try:
-                run(cmd)
+                run(cmd, cwd=tmpdir)
             except FFmpegError:
                 if not tone:
                     raise
                 # Tone-mapping failed on an unusual HDR file: render without it rather than fail the scene.
-                run([c.replace(tone, "") if isinstance(c, str) else c for c in cmd])
+                run([c.replace(tone, "") if isinstance(c, str) else c for c in cmd], cwd=tmpdir)
             scene.render.asset_id = save_generated(spec.shop_id, out.read_bytes(), "mp4")
 
         scene.render.hash = scene_hash(scene, spec)

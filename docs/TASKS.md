@@ -45,6 +45,9 @@ Everything that talks to outside services, plus the screens.
   - a start time past the end of the clip uses its last part instead of failing;
   - iPhone/Android HDR (HLG, PQ) is tone-mapped to normal colours, and falls back to no tone-map instead of failing;
   - every scene is tagged BT.709, so colours are right on phones and scenes join cleanly.
+- 18 Dec 2026 (Shardul), new reel look (`render/captions.py`, `render/sfx.py`, `docs/reel-recipe.md`):
+  display fonts, five text styles, pop-in and word-by-word captions, offer sticker, hook punch-in, pop and whoosh
+  sounds. Compare with `scripts/demo_new_look.py`.
   Left: real Sarvam voice in a reel (needs partner's P2), then the pull request to `main`.
 
 ## Seven days
