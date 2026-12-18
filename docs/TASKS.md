@@ -39,6 +39,12 @@ Everything that talks to outside services, plus the screens.
   - a reel with the real Turbo clip renders through the runner (`scripts/demo_real_clips.py`);
   - 13 tests pass.
   Live Supabase run passed the same day (`scripts/supabase_check.py`: job, reel, assets, version, costs and the monthly limit, then cleanup).
+- 18 Dec 2026 (Shardul), phone media hardening (`scripts/phone_media_check.py`, `tests/test_phone_media.py`):
+  - photos with an EXIF rotation and videos with a rotation flag come out upright;
+  - landscape, odd-sized, variable-frame-rate and too-short clips all work;
+  - a start time past the end of the clip uses its last part instead of failing;
+  - iPhone/Android HDR (HLG, PQ) is tone-mapped to normal colours, and falls back to no tone-map instead of failing;
+  - every scene is tagged BT.709, so colours are right on phones and scenes join cleanly.
   Left: real Sarvam voice in a reel (needs partner's P2), then the pull request to `main`.
 
 ## Seven days

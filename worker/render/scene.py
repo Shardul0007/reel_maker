@@ -15,7 +15,7 @@ from models import ReelSpec, Scene
 from providers import ProviderResult, Providers
 from storage import asset_path, save_generated
 
-from .ffmpeg import media_duration, run, scene_output_args, wav_duration_bytes
+from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
 from .text_overlay import render_text_png
 
@@ -28,7 +28,9 @@ VIDEO_TRIES = 2                     # then the scene falls back to the still wit
 
 
 def _cover(w: int, h: int) -> str:
-    return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
+    # out_color_matrix: converts BT.2020 or BT.601 sources to the BT.709 every scene is tagged with.
+    return (f"scale={w}:{h}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
+            f"crop={w}:{h},setsar=1")
 
 
 def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int) -> str:
@@ -121,6 +123,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
 
         # --- visual input (input 0) ---
         clip = _ensure_ai_clip(scene, spec, providers, costs) if scene.type == "ai_shot" else None
+        tone = ""
         if scene.type == "photo_zoom" or (scene.type == "ai_shot" and clip is None):
             if scene.type == "ai_shot":  # the still with a slow zoom (free)
                 src = asset_path(spec.shop_id, scene.source.ai_still_asset_id)
@@ -137,12 +140,17 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
                 src = asset_path(spec.shop_id, scene.source.asset_id)
                 start = scene.source.start_s or 0.0
                 length = (scene.source.end_s - start) if scene.source.end_s else duration
+                clip_len = media_duration(src)
+                if start > clip_len - 0.2:  # start past the end (clip trimmed or replaced): use its last part
+                    start = max(0.0, clip_len - min(length, duration))
             else:  # ai_shot video: trimmed to the scene, its own audio is never mapped
                 src = clip
                 start, length = 0.0, duration
             inputs = ["-ss", f"{start:.3f}", "-t", f"{min(length, duration):.3f}", "-i", str(src)]
-            # If the clip is shorter than the scene, hold its last frame.
-            vchain = f"{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
+            # HDR phone video is tone-mapped first. If the clip is shorter than the scene, hold its last frame.
+            transfer = hdr_transfer(src)
+            tone = hdr_to_sdr(transfer) if transfer else ""
+            vchain = f"{tone}{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
         if scene.transition == "fade":
             vchain += ",fade=t=in:st=0:d=0.3"
 
@@ -158,10 +166,10 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
                                                 spec.text_style, w, h))
                 inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(png)]
                 graph.append(f"[{next_input}:v]format=rgba,fade=t=in:st=0.1:d=0.3:alpha=1[t]")
-                graph.append("[v0][t]overlay=0:0:format=auto,format=yuv420p[v]")
+                graph.append("[v0][t]overlay=0:0:format=auto,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[v]")
                 next_input += 1
             else:
-                graph.append("[v0]format=yuv420p[v]")
+                graph.append("[v0]format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[v]")
 
             # --- audio: voice padded to the scene length, or silence ---
             if voice_path:
@@ -173,8 +181,15 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
                 graph.append(f"[{next_input}:a]anull[a]")
 
             out = tmpdir / "scene.mp4"
-            run([*inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
-                 *scene_output_args(w, h, fps, duration), str(out)])
+            cmd = [*inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
+                   *scene_output_args(w, h, fps, duration), str(out)]
+            try:
+                run(cmd)
+            except FFmpegError:
+                if not tone:
+                    raise
+                # Tone-mapping failed on an unusual HDR file: render without it rather than fail the scene.
+                run([c.replace(tone, "") if isinstance(c, str) else c for c in cmd])
             scene.render.asset_id = save_generated(spec.shop_id, out.read_bytes(), "mp4")
 
         scene.render.hash = scene_hash(scene, spec)

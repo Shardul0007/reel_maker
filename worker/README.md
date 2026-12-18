@@ -41,7 +41,8 @@ python scripts/demo_render.py --photos ../shop/photos --videos ../shop/videos --
 python scripts/demo_real_clips.py                          # reel through the job runner with real H3 Max Turbo clips (no spend)
 python scripts/supabase_check.py                           # job runner against real Supabase, then cleans up (no spend)
 python scripts/video_bakeoff.py estimate                   # video model test; `run` spends fal credit
-python -m pytest -q                                        # 13 tests, about 8 s, never call a paid API
+python scripts/phone_media_check.py                        # awkward phone photos and videos (rotation, HDR, VFR...)
+python -m pytest -q                                        # 17 tests, about 11 s, never call a paid API
 ```
 
 It renders a 4-scene reel (AI shot, photo zoom, real clip, photo pan) with Hindi and Hinglish text and voice,
