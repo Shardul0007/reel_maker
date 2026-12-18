@@ -19,7 +19,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 | Gemini text + Nano Banana 3 | working | `gemini-nano-banana-3` is on the key (checked) |
 | fal (video) | working | About $9 left after the $1 model test. Set `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` |
 | Sarvam | key set | `SARVAM_TTS_SPEAKER` is still `PLACEHOLDER`: pick a stock Hindi voice |
-| Supabase | **URL and keys missing** (only the password) | Add `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Run `db/schema.sql` if you haven't |
+| Supabase | working | Tables created from `db/schema.sql`; the job runner passed a live check (`scripts/supabase_check.py`) |
 | Cloudflare R2 | coming | Until it is set, files stay in `LOCAL_MEDIA_DIR`; nothing breaks |
 | Pika | none | Optional (P5) |
 
@@ -71,7 +71,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   - reads and writes Supabase (`jobs`, `reels`, `assets`, `costs`) when `SUPABASE_URL` is set;
   - uses a local file queue otherwise;
   - checks the shop's monthly limit before every paid call.
-- [ ] **S4.** A real reel with the real Turbo clips: renders (`scripts/demo_real_clips.py`). Still to do: a run with real Sarvam voice (after P2) and a live Supabase run (after the keys are in `.env`). Then a pull request to merge the engine into `main` (partner reviews).
+- [ ] **S4.** A real reel with the real Turbo clips: renders (`scripts/demo_real_clips.py`). Live Supabase run passed. Still to do: a run with real Sarvam voice (after P2). Then a pull request to merge the engine into `main` (partner reviews).
 
 Notes for the partner from S3:
 - **How to run:** `python jobs.py --once` empties the queue and stops; `python jobs.py` keeps polling.
