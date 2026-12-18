@@ -38,7 +38,8 @@ when video fails, music under the voice, lip sync on character lines (chest-up f
 
 | Model | Price | Notes |
 | --- | --- | --- |
-| `fal-ai/latentsync` (used) | $0.005 per second on fal's pricing API; one source says $0.20 flat, check the fal dashboard | Redraws only the mouth on our Turbo clip |
+| `minimax/h3-max/lip-sync/image-to-video` (default since 18 Dec 2026, most natural in our side-by-side test) | $0.05/s at 480P, $0.08/s at 768P | Image plus voice to the whole talking clip |
+| `fal-ai/latentsync` (cheap option) | $0.005 per second on fal's pricing API; one source says $0.20 flat, check the fal dashboard | Redraws only the mouth on our Turbo clip |
 | `minimax/h3-max/lip-sync/image-to-video` | $0.05/s | Image plus audio to a talking clip; needs at least 5 s of audio |
 | `fal-ai/kling-video/lipsync/audio-to-video` | $0.014/s, in 5 s steps | Slow (about 12 minutes), needs 720p or more |
 | `fal-ai/sync-lipsync/v2` | $3 a minute | High quality, pricier |

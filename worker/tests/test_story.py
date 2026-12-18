@@ -133,3 +133,41 @@ def test_at_most_two_talking_shots_and_the_cta_keeps_its_line():
         sh["character"], sh["speaker"] = True, "character"
     spec = story_to_spec(story, "s", ["p1"], character={"name": "M", "description": "x", "image_asset_id": "c"})
     assert [s.id for s in spec.scenes if s.source.lip_sync] == ["s1", "s5"]
+
+
+def test_shots_blend_in_from_the_previous_shot(tmp_path, monkeypatch):
+    import config, storage
+    for mod in (config, storage):
+        monkeypatch.setattr(mod, "LOCAL_MEDIA_DIR", tmp_path)
+    from render.hashing import scene_hash
+    from render.reel import render_reel
+    from render.story import FALLBACK, story_to_spec
+    spec = story_to_spec(FALLBACK, "s", [], voice=False)
+    assert spec.scenes[0].transition == "cut" and spec.scenes[2].transition == "zoom"
+    spec.quality = "preview"
+    spec, final, rep = render_reel(spec, _mock_providers())
+    assert storage.asset_path("s", final).exists() and len(rep.rendered) == 5
+    before = scene_hash(spec.scenes[2], spec)
+    spec.scenes[1].render.asset_id = "other"          # the shot before changed: this transition must re-render
+    assert scene_hash(spec.scenes[2], spec) != before
+
+
+def test_angle_shot_reframes_the_previous_frame(tmp_path, monkeypatch):
+    import copy
+    import config, storage
+    for mod in (config, storage):
+        monkeypatch.setattr(mod, "LOCAL_MEDIA_DIR", tmp_path)
+    from render.reel import render_reel
+    from render.story import FALLBACK, story_to_spec
+    story = copy.deepcopy(FALLBACK)
+    story["shots"][3].update(angle_of_previous=True, angle="close-up on the zari", transition_in="whip_left")
+    spec = story_to_spec(story, "s", [], voice=False)
+    s4 = spec.scenes[3]
+    assert s4.source.angle_of == "s3" and s4.transition == "cut"
+    spec.quality = "preview"
+    spec, _, _ = render_reel(spec, _mock_providers())
+    s3, s4 = spec.scenes[2], spec.scenes[3]
+    assert s4.source.angle_from == s3.source.ai_still_asset_id and s4.source.ai_still_asset_id
+    s3.source.ai_still_asset_id = None                    # the re-framed shot gets a new frame ...
+    spec, _, rep = render_reel(spec, _mock_providers())
+    assert spec.scenes[3].source.angle_from == spec.scenes[2].source.ai_still_asset_id   # ... so the angle follows

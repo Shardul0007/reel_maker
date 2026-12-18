@@ -8,8 +8,19 @@ from models import ReelSpec, Scene
 from .captions import CAPTIONS_VERSION
 
 
+def _prev_render(scene: Scene, spec: ReelSpec):
+    """The previous scene's render, when this scene blends from its last frame (render/transitions.py)."""
+    if scene.transition in ("cut", "fade"):
+        return None
+    ids = [s.id for s in spec.scenes]
+    i = ids.index(scene.id) if scene.id in ids else 0
+    return spec.scenes[i - 1].render.asset_id if i > 0 else None
+
+
 def scene_hash(scene: Scene, spec: ReelSpec) -> str:
     payload = {
+        "prev_render": _prev_render(scene, spec),
+        "angle_ref": next((s.source.ai_still_asset_id for s in spec.scenes if s.id == scene.source.angle_of), None),
         "type": scene.type,
         "source": scene.source.model_dump(),
         "text": scene.text.model_dump(),

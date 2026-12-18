@@ -18,6 +18,7 @@ from storage import asset_path, save_generated
 
 from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
+from . import transitions
 from .poster import poster_ass
 from .voice import spoken_text, synthesize
 from .captions import ass_filter, build_ass, look_for, sfx_cues, spoken_words
@@ -102,10 +103,32 @@ def clip_seconds(scene: Scene) -> float:
     return round(min(max(scene.final_duration(), CLIP_MIN_S), CLIP_MAX_S), 1)
 
 
+def _angle_reference(scene: Scene, spec: ReelSpec) -> Optional[Scene]:
+    """The earlier scene this shot re-frames (source.angle_of), if its frame exists."""
+    if not scene.source.angle_of:
+        return None
+    ref = next((s for s in spec.scenes if s.id == scene.source.angle_of and s.id != scene.id), None)
+    return ref if ref is not None and ref.source.ai_still_asset_id else None
+
+
 def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Path:
     src = scene.source
     if not src.ai_prompt:
         raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
+    ref = _angle_reference(scene, spec)
+    if ref is not None and src.angle_from != ref.source.ai_still_asset_id:
+        src.ai_still_asset_id = None          # the shot it re-frames has a new frame: re-frame again
+    if not src.ai_still_asset_id and ref is not None:   # same moment, another camera angle
+        from providers.stage import stage_product
+        r = stage_product(providers,
+                          asset_path(spec.shop_id, src.product_asset_id).read_bytes()
+                          if src.product_asset_id and src.product_mode == "staged" else None,
+                          src.ai_prompt, previous_shot=asset_path(spec.shop_id, ref.source.ai_still_asset_id).read_bytes(),
+                          angle=src.angle)
+        costs.append(r)
+        src.ai_still_asset_id, src.angle_from = save_generated(spec.shop_id, r.data, "png"), ref.source.ai_still_asset_id
+        src.ai_clip_asset_id = src.ai_synced_clip_asset_id = None
+        return asset_path(spec.shop_id, src.ai_still_asset_id)
     if not src.ai_still_asset_id:
         char = spec.character if (src.with_character and spec.character and spec.character.get("image_asset_id")) \
             else None
@@ -145,7 +168,7 @@ def _video_resolution(providers: Providers, resolution: str):
 
 
 def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
-                    costs: list[ProviderResult]) -> Optional[Path]:
+                    costs: list[ProviderResult], voice: Optional[Path] = None) -> Optional[Path]:
     """Path to the AI clip, or None when the scene shows the still instead (owner's choice, preview, or failed)."""
     src = scene.source
     still = _ensure_ai_still(scene, spec, providers, costs)
@@ -154,6 +177,9 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
     want = "480P" if spec.quality == "draft" else "768P"
     if src.ai_clip_asset_id and want == "768P" and src.ai_clip_resolution == "480P" and not src.keep_draft:
         src.ai_clip_asset_id = src.ai_synced_clip_asset_id = None     # final: re-make the draft clip at 768P
+    talking = _ensure_talking_clip(scene, spec, providers, still, voice, want, costs)
+    if talking is not None:
+        return talking
     if not src.ai_clip_asset_id:
         motion = (src.ai_motion or "").rstrip(". ")
         if src.lip_sync and motion:
@@ -182,12 +208,38 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
     return asset_path(spec.shop_id, src.ai_clip_asset_id)
 
 
+def _ensure_talking_clip(scene: Scene, spec: ReelSpec, providers: Providers, still: Path, voice: Optional[Path],
+                         want: str, costs: list[ProviderResult]) -> Optional[Path]:
+    """Talking shots with the h3 engine: the whole clip comes from H3 Max Lip Sync (render/lipsync.py).
+    None means: use the normal Turbo clip (not a talking shot, other engine, or H3 Max Lip Sync failed)."""
+    from . import lipsync
+    src = scene.source
+    if not (src.lip_sync and voice and lipsync.engine() == "h3" and lipsync.available(providers)):
+        return None
+    if src.ai_synced_clip_asset_id and src.ai_synced_from == f"{src.ai_clip_asset_id}:{scene.voice.audio_asset_id}":
+        return None    # an earlier LatentSync take still matches this clip and voice: keep it
+    key = f"h3:{scene.voice.audio_asset_id}"
+    if src.ai_clip_asset_id and src.ai_synced_from == key:
+        return asset_path(spec.shop_id, src.ai_clip_asset_id)
+    try:
+        r = lipsync.talking_clip(still, voice, want)
+    except Exception as exc:   # fall back to the Turbo clip (plus LatentSync)
+        scene.render.error = "talking clip failed, Turbo clip used: " + str(exc)[:300]
+        return None
+    costs.append(r)
+    src.ai_clip_asset_id = src.ai_synced_clip_asset_id = save_generated(spec.shop_id, r.data, "mp4")
+    src.ai_synced_from, src.ai_clip_resolution = key, want
+    return asset_path(spec.shop_id, src.ai_clip_asset_id)
+
+
 def _ensure_lip_sync(scene: Scene, spec: ReelSpec, providers: Providers, clip: Path, voice: Optional[Path],
                      costs: list[ProviderResult]) -> Path:
     """The clip with the character's mouth synced to the voice, or the plain clip if not wanted or it failed."""
     from . import lipsync
     src = scene.source
     if not (src.lip_sync and voice and src.ai_clip_asset_id and lipsync.available(providers)):
+        return clip
+    if (src.ai_synced_from or "").startswith("h3:"):   # already a talking clip from H3 Max Lip Sync
         return clip
     key = f"{src.ai_clip_asset_id}:{scene.voice.audio_asset_id}"
     if src.ai_synced_clip_asset_id and src.ai_synced_from == key:
@@ -202,17 +254,24 @@ def _ensure_lip_sync(scene: Scene, spec: ReelSpec, providers: Providers, clip: P
     return asset_path(spec.shop_id, src.ai_synced_clip_asset_id)
 
 
+def _previous(scene: Scene, spec: ReelSpec) -> Optional[Scene]:
+    """The scene before this one, if it has been rendered (reels render in order)."""
+    ids = [s.id for s in spec.scenes]
+    if scene.id not in ids or ids.index(scene.id) == 0:
+        return None
+    prev = spec.scenes[ids.index(scene.id) - 1]
+    return prev if prev.render.asset_id else None
+
+
 SHOT_PUNCH, SHOT_PUNCH_S, SHOT_DRIFT = 0.14, 0.28, 0.05
 
 
 def _shot_energy(w: int, h: int, duration: float, hook: bool) -> str:
-    """Story shots open with a quick zoom-punch (and a soft flash between shots), then keep a slow push-in, so
-    cuts land with impact and nothing feels static. Applied on top of the AI clip's own motion."""
-    z = f"(1+{SHOT_PUNCH}*pow(max(0\\,1-t/{SHOT_PUNCH_S})\\,2)+{SHOT_DRIFT}*t/{max(duration, 0.1):.3f})"
-    chain = f",scale=w=trunc({w}*{z}/2)*2:h=trunc({h}*{z}/2)*2:eval=frame,crop={w}:{h},setsar=1"
-    if not hook:
-        chain += ",fade=t=in:st=0:d=0.12:color=white"
-    return chain
+    """Story shots keep a slow push-in on top of the AI clip's own motion, so nothing feels static. Only the hook
+    opens with a quick zoom-punch; between shots the scene's transition does the work (render/transitions.py)."""
+    punch = f"{SHOT_PUNCH}*pow(max(0\\,1-t/{SHOT_PUNCH_S})\\,2)+" if hook else ""
+    z = f"(1+{punch}{SHOT_DRIFT}*t/{max(duration, 0.1):.3f})"
+    return f",scale=w=trunc({w}*{z}/2)*2:h=trunc({h}*{z}/2)*2:eval=frame,crop={w}:{h},setsar=1"
 
 
 def _ensure_product(scene: Scene, spec: ReelSpec, h: int) -> Optional[Path]:
@@ -261,7 +320,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
         frames = round(duration * fps)
 
         # --- visual input (input 0) ---
-        clip = _ensure_ai_clip(scene, spec, providers, costs) if scene.type == "ai_shot" else None
+        clip = _ensure_ai_clip(scene, spec, providers, costs, voice_path) if scene.type == "ai_shot" else None
         if clip is not None:
             clip = _ensure_lip_sync(scene, spec, providers, clip, voice_path, costs)
         tone = ""
@@ -360,8 +419,18 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             else:
                 graph.append("[a0]anull[a]")
 
+            # --- transition in from the previous scene's last frame (render/transitions.py) ---
+            vout = "[v]"
+            prev = _previous(scene, spec)
+            if prev is not None and transitions.blends(scene.transition):
+                frame = transitions.last_frame(asset_path(spec.shop_id, prev.render.asset_id), tmpdir / "prev.png")
+                k = sum(1 for x in inputs if x == "-i")
+                inputs += transitions.inputs(frame, fps)
+                graph += transitions.graph(scene.transition, k, w, h, fps)
+                vout = "[vx]"
+
             out = tmpdir / "scene.mp4"
-            cmd = [*inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
+            cmd = [*inputs, "-filter_complex", ";".join(graph), "-map", vout, "-map", "[a]",
                    *scene_output_args(w, h, fps, duration), str(out)]
             try:
                 run(cmd, cwd=tmpdir)

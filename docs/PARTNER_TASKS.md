@@ -114,6 +114,19 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
   (`voice.style`) in each scene editor.
 
+**P0e. Transitions, camera angles, better lip sync** (18 Dec 2026, Shardul; engine done, tested live)
+- **Transitions**: `scene.transition` now also takes `whip_left`, `whip_right`, `zoom`, `slide_up`, `dissolve`,
+  `flash`; the scene blends the previous scene's last frame into its first 0.35 s (`render/transitions.py`), so
+  scenes still render on their own. The story planner returns `transition_in` per shot, matched to the camera
+  move. App: a transition picker per scene (icons), default the planner's choice.
+- **Angles**: a story shot with `angle_of_previous: true` and `angle` ("close-up on her hands") becomes
+  `source.angle_of` + `source.angle`: its first frame is the previous shot's frame re-shot from that angle by
+  Nano Banana (same people, light, place), and it cuts straight in. App: "Naya angle" button on a scene adds
+  such a shot after it (owner picks close-up / wide / low angle / over the shoulder, or types one).
+- **Lip sync**: talking shots now default to H3 Max Lip Sync (`LIPSYNC_ENGINE=h3`): the whole talking clip is
+  made from the first frame and the voice, face and head move with the words; about Rs 38 a shot at 768P
+  (Rs 23 at 480P drafts). `LIPSYNC_ENGINE=latentsync` keeps the cheap mouth-only sync (about Rs 2).
+
 **P0d. Cheaper reels: preview first, video only where it matters** (18 Dec 2026, Shardul; engine done)
 - `story_to_spec(..., animate="key")` (default): paid video only on the hook, the reveal and talking shots; the
   other shots show their still with a slow zoom (`source.ai_use_still`). `animate="all"` animates every shot.

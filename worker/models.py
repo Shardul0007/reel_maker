@@ -32,6 +32,9 @@ class SceneSource(BaseModel):
     product_mode: Literal["overlay", "staged"] = "overlay"
     with_character: bool = False      # the shop's character (spec.character) appears in this shot
     lip_sync: bool = False            # the character speaks this shot's voice line on screen (render/lipsync.py)
+    angle_of: Optional[str] = None    # id of the earlier scene this shot re-frames: same moment, another camera angle
+    angle: Optional[str] = None       # the new angle, e.g. "close-up on her hands", "low angle", "over the shoulder"
+    angle_from: Optional[str] = None  # still id of angle_of's frame this still was made from (stale if it changes)
     ai_synced_clip_asset_id: Optional[str] = None   # the AI clip with the mouth synced to the voice
     ai_synced_from: Optional[str] = None            # "<clip id>:<voice id>" it was made from; stale if they change
     ai_clip_resolution: Optional[str] = None        # "480P" (draft) or "768P" (final) the clip was made at
@@ -96,7 +99,10 @@ class Scene(BaseModel):
     text: SceneText = Field(default_factory=SceneText)
     voice: SceneVoice = Field(default_factory=SceneVoice)
     duration_s: float = 3.0
-    transition: Literal["cut", "fade"] = "cut"
+    # How this scene comes in from the previous one (render/transitions.py). cut, fade: plain. The rest blend the
+    # previous scene's last frame into this one: whip_left/whip_right (fast blurred pan, matches a camera move),
+    # zoom (punch into the new shot), slide_up (matches a tilt), dissolve (soft, time passing), flash (white flash).
+    transition: Literal["cut", "fade", "whip_left", "whip_right", "zoom", "slide_up", "dissolve", "flash"] = "cut"
     render: SceneRender = Field(default_factory=SceneRender)
 
     def final_duration(self) -> float:
@@ -170,12 +176,13 @@ DEMO_EDIT_FIELDS = {
     "text.box_color", "text.x", "text.y", "text.angle", "text.animation", "voice.language",
     # AI scene with the real product on top
     "source.product_asset_id", "source.product_motion", "source.product_scale",
-    "voice.style", "source.lip_sync",
+    "voice.style", "source.lip_sync", "source.angle",
 }
 EDIT_FIELDS = DEMO_EDIT_FIELDS
 
 # What each editable field takes: for the AI edit prompt and the app's customize panel.
 EDIT_FIELD_HELP = {
+    "source.angle": "for a shot that re-frames the previous moment: the camera angle (close-up, low angle, wide...)",
     "source.lip_sync": "true when the shop's character says this line on screen (mouth moves with the voice)",
     "voice.style": "how the line is spoken: e.g. excited, warm and smiling, whispering a secret, dramatic",
     "source.product_asset_id": "AI scene: the owner's product photo to show on top of the AI video (original pixels)",

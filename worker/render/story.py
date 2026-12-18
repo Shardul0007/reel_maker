@@ -35,6 +35,10 @@ SHOT_SCHEMA = {
         "product": {"type": "boolean"},
         "character": {"type": "boolean"},
         "speaker": {"type": "string", "enum": ["character", "narrator", "other"]},
+        "angle_of_previous": {"type": "boolean"},
+        "angle": {"type": "string"},
+        "transition_in": {"type": "string",
+                          "enum": ["cut", "whip_left", "whip_right", "zoom", "slide_up", "dissolve", "flash"]},
     },
     "required": ["role", "first_frame", "camera", "action", "text", "voice", "voice_style", "seconds", "product",
                  "character"],
@@ -53,6 +57,8 @@ STORY_SCHEMA = {
 
 # The image model drifts to Western shops and people unless told; the shops are in Delhi.
 VIDEO_ROLES = ("hook", "reveal")
+# Fallback transition into each shot when the planner gives none (it should pick one that matches the camera move).
+ROLE_TRANSITION = {"build": "whip_left", "reveal": "zoom", "proof": "whip_right", "cta": "dissolve"}
 MAX_TALKING = 2
 SPEAKING = (". Chest-up medium close-up of her facing the camera and talking, face fully visible in the upper half "
             "of the frame, nothing covering her mouth; keep the lower third of the frame simple")
@@ -119,6 +125,8 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
         product = bool(shot.get("product")) and product_asset_ids
         src = {"ai_prompt": shot["first_frame"].rstrip(". ") + INDIA,
                "ai_motion": f"{shot.get('camera', '').strip()}; {shot.get('action', '').strip()}".strip("; ")}
+        if i > 0 and shot.get("angle_of_previous"):   # same moment as the shot before, from another camera angle
+            src["angle_of"], src["angle"] = f"s{i}", (shot.get("angle") or "close-up").strip()
         if character and shot.get("character"):
             src["with_character"] = True
             src["lip_sync"] = (shot.get("speaker") == "character" and bool(shot.get("voice")) and voice
@@ -136,6 +144,8 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
         scenes.append({
             "id": f"s{i + 1}", "type": "ai_shot",
             "duration_s": max(2.5, min(6.0, float(shot.get("seconds") or 3.5))),
+            "transition": "cut" if i == 0 or shot.get("angle_of_previous") else
+                          (shot.get("transition_in") or ROLE_TRANSITION.get(shot.get("role"), "whip_left")),
             # every shot uses the poster layers (kicker | headline | ribbon); the shop's tab only on the first and last
             "text": {"content": shot.get("text") or "", "position": "top", "style": "poster",
                      "scale": 1.25 if shot.get("role") in ("hook", "cta") else 1.1},

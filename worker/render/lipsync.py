@@ -1,16 +1,20 @@
-"""Lip sync: the shop character's mouth moves with her voice line. Owner: Shardul.
+"""Lip sync: the shop character talks with her voice line. Owner: Shardul.
 
-After a shot's AI clip and voice exist, LatentSync on fal (`fal-ai/latentsync`, video-to-video, $0.005 per
-second: about Rs 2 for a 4 s shot) redraws only the mouth area of the clip to match the voice. The camera move
-and everything else in the shot stay as H3 Max Turbo made them.
-Chosen 18 Dec 2026 over MiniMax H3 Max Lip Sync ($0.05/s, needs at least 5 s of audio, replaces the whole shot
-and its camera move) and Sync Lipsync v2 ($3 a minute).
-Used only on shots where source.lip_sync is true (the character speaks on screen). If it fails, the shot keeps
-its plain clip, so the reel still finishes. Mock mode never calls it.
+Two engines (LIPSYNC_ENGINE in .env), compared on the same line on 18 Dec 2026 (output/lips/compare_lipsync.mp4):
+- h3 (default): MiniMax H3 Max Lip Sync (`minimax/h3-max/lip-sync/image-to-video`) makes the talking shot from
+  its first frame and the voice: mouth, cheeks, eyes and head move together, the most natural of the four tried.
+  Replaces the Turbo clip on talking shots. $0.05/s at 480P, $0.08/s at 768P, at least 5 s (the voice is padded
+  with silence, the shot is trimmed back): about Rs 38 a talking shot at 768P, Rs 23 at 480P.
+- latentsync: LatentSync (`fal-ai/latentsync`, $0.005/s, about Rs 2) redraws only the mouth on the Turbo clip;
+  cheaper, stiffer. Sync Lipsync v2 ($3 a minute, needs uploaded files) looked similar to tuned LatentSync.
+Used only on shots where source.lip_sync is true. If the engine fails, the shot falls back (h3 -> Turbo clip plus
+LatentSync; LatentSync -> the plain clip), so the reel still finishes. Mock mode never calls either.
 """
 from __future__ import annotations
 
 import base64
+import subprocess
+import tempfile
 from pathlib import Path
 
 import requests
@@ -18,9 +22,41 @@ import requests
 from config import USD_TO_INR, env, has_key
 from providers import ProviderResult
 
-from .ffmpeg import media_duration
+from .ffmpeg import ffmpeg_bin, media_duration
 
 ENDPOINT, USD_PER_S = "fal-ai/latentsync", 0.005
+H3_ENDPOINT, H3_USD_PER_S, H3_MIN_S = "minimax/h3-max/lip-sync/image-to-video", {"480P": 0.05, "768P": 0.08}, 5.0
+
+
+def engine() -> str:
+    return "latentsync" if (env("LIPSYNC_ENGINE") or "").strip().lower() == "latentsync" else "h3"
+
+
+def _post(endpoint: str, body: dict) -> bytes:
+    r = requests.post(f"https://fal.run/{endpoint}", headers={"Authorization": f"Key {env('FAL_KEY')}"},
+                      json=body, timeout=900)
+    if r.status_code >= 400:
+        raise RuntimeError(f"{endpoint}: {r.status_code} {r.text[:300]}")
+    url = (r.json().get("video") or {}).get("url")
+    if not url:
+        raise RuntimeError(f"{endpoint}: no video in the response")
+    v = requests.get(url, timeout=120)
+    v.raise_for_status()
+    return v.content
+
+
+def talking_clip(still: Path, voice: Path, resolution: str = "768P") -> ProviderResult:
+    """MP4 of the character saying the voice line, made from the shot's first frame (H3 Max Lip Sync)."""
+    seconds = max(H3_MIN_S, media_duration(voice))
+    with tempfile.TemporaryDirectory() as tmp:
+        padded = Path(tmp) / "voice.wav"
+        subprocess.run([ffmpeg_bin(), "-y", "-loglevel", "error", "-i", str(voice), "-af",
+                        f"apad=whole_dur={seconds + 0.1:.2f}", "-ar", "44100", str(padded)], check=True)
+        data = _post(H3_ENDPOINT, {"image_url": _data_uri(still, "image/png"), "resolution": resolution,
+                                   "audio_url": _data_uri(padded, "audio/wav"), "enable_transcription": True})
+    usd = H3_USD_PER_S.get(resolution, 0.08)
+    return ProviderResult(data=data, cost_inr=seconds * usd * USD_TO_INR, model=H3_ENDPOINT, units=seconds,
+                          provider="fal")
 
 
 def available(providers) -> bool:
@@ -34,16 +70,8 @@ def _data_uri(path: Path, mime: str) -> str:
 
 def lip_sync(clip: Path, voice: Path) -> ProviderResult:
     """MP4 bytes of the clip with the mouth synced to the voice (the clip's length is kept)."""
-    r = requests.post(f"https://fal.run/{ENDPOINT}", headers={"Authorization": f"Key {env('FAL_KEY')}"},
-                      json={"video_url": _data_uri(clip, "video/mp4"), "audio_url": _data_uri(voice, "audio/wav"),
-                            "loop_mode": "pingpong"}, timeout=600)
-    if r.status_code >= 400:
-        raise RuntimeError(f"{ENDPOINT}: {r.status_code} {r.text[:300]}")
-    url = (r.json().get("video") or {}).get("url")
-    if not url:
-        raise RuntimeError(f"{ENDPOINT}: no video in the response")
-    v = requests.get(url, timeout=120)
-    v.raise_for_status()
+    data = _post(ENDPOINT, {"video_url": _data_uri(clip, "video/mp4"), "audio_url": _data_uri(voice, "audio/wav"),
+                            "loop_mode": "pingpong", "guidance_scale": 1.8})   # 1.8: clearer mouth shapes than 1.0
     seconds = max(media_duration(clip), media_duration(voice))
-    return ProviderResult(data=v.content, cost_inr=seconds * USD_PER_S * USD_TO_INR, model=ENDPOINT,
+    return ProviderResult(data=data, cost_inr=seconds * USD_PER_S * USD_TO_INR, model=ENDPOINT,
                           units=seconds, provider="fal")

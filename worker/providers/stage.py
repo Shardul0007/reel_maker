@@ -29,29 +29,42 @@ CHARACTER = ("The {n} attached photo shows the shop's recurring character, {name
              "reels. Natural expression and pose for the scene.")
 
 
+ANGLE = ("The {n} attached photo is the previous shot of this reel. Show the SAME moment in the same place: the same "
+         "people, faces, clothes, products, props, colours and light, as if a second camera filmed it at the same "
+         "instant from a new angle: {angle}.")
+
+
 def stage_product(providers, product_photo: Optional[bytes], scene_prompt: str, aspect: str = "9:16",
-                  character: Optional[dict] = None, character_photo: Optional[bytes] = None) -> ProviderResult:
-    """First frame with the product and/or the shop's character in it (each from its reference photo)."""
+                  character: Optional[dict] = None, character_photo: Optional[bytes] = None,
+                  previous_shot: Optional[bytes] = None, angle: Optional[str] = None) -> ProviderResult:
+    """First frame with the product and/or the shop's character in it (each from its reference photo), or the
+    previous shot re-framed from a new camera angle."""
     live = getattr(providers.image, "_live", providers.image)
     if type(live).__name__ == "NanoBanana3":
-        return _nano_banana(live, product_photo, scene_prompt, aspect, character, character_photo)
-    return _mock(product_photo or character_photo, scene_prompt, aspect)
+        return _nano_banana(live, product_photo, scene_prompt, aspect, character, character_photo,
+                            previous_shot, angle)
+    return _mock(previous_shot or product_photo or character_photo, scene_prompt, aspect)
 
 
 def _nano_banana(nb, product_photo: Optional[bytes], scene_prompt: str, aspect: str, character: Optional[dict] = None,
-                 character_photo: Optional[bytes] = None) -> ProviderResult:
+                 character_photo: Optional[bytes] = None, previous_shot: Optional[bytes] = None,
+                 angle: Optional[str] = None) -> ProviderResult:
     from google.genai import types
 
     from . import gemini as g
 
     contents, rules = [], []
+    ordinal = ["first", "second", "third"]
+    if previous_shot:
+        contents.append(types.Part.from_bytes(data=previous_shot, mime_type=g._sniff_mime(previous_shot, "image/png")))
+        rules.append(ANGLE.format(n="first", angle=angle or "a closer, different angle"))
     if product_photo:
         contents.append(types.Part.from_bytes(data=product_photo, mime_type=g._sniff_mime(product_photo, "image/jpeg")))
-        rules.append(FAITHFUL.replace("The attached photo", "The first attached photo"))
+        rules.append(FAITHFUL.replace("The attached photo", f"The {ordinal[len(contents) - 1]} attached photo"))
     if character_photo and character:
         contents.append(types.Part.from_bytes(data=character_photo,
                                               mime_type=g._sniff_mime(character_photo, "image/jpeg")))
-        rules.append(CHARACTER.format(n="second" if product_photo else "attached", name=character.get("name", ""),
+        rules.append(CHARACTER.format(n=ordinal[len(contents) - 1], name=character.get("name", ""),
                                       desc=character.get("description", "")))
     prompt = ("\n\n".join(rules) + f"\n\nScene (vertical {aspect} photograph, premium Indian advertising look, "
               f"natural realistic light, no text, no watermark): {scene_prompt}")
