@@ -116,6 +116,8 @@ Allowed `field` values. Demo: `text.content`, `text.size`, `text.position`, `voi
 
 **Music** (`spec.music`, added 18 Dec 2026): library tracks are mixed in, loudness-matched, under the voice (ducked); `voice.volume` and `music.volume` are separate sliders. `instagram_audio` are song suggestions the owner adds inside Instagram; copyrighted songs are never mixed into the video.
 
+**AI scene with the product on top** (added 18 Dec 2026): `source.product_asset_id`, `product_motion` (rise | float | still), `product_scale` (0.3 to 0.9), `product_cutout_asset_id` (engine cache). **Poster look**: `text_style: "poster"`, text `kicker | headline | sub`; reel `brand_name`, `brand_local`.
+
 Status flow: `queued → running → done | failed`. The worker sets `started_at`, `finished_at`, `error`, increments `attempts` (max 2), and writes one `costs` row per paid model call.
 
 ## 5. Worker HTTP API (quick calls)

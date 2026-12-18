@@ -3,6 +3,14 @@
   "default": "pop",
   "styles": [
     {
+      "id": "poster",
+      "name": "Poster",
+      "name_hi": "पोस्टर",
+      "looks_like": "Shop name tab on top, a short label with burst marks, a huge two-colour headline and a line on a yellow ribbon, like a designed ad.",
+      "best_for": "Product launches, festival specials, comparisons and guides ('Mithai ya cake?'); the reel cover.",
+      "spoken_captions": false
+    },
+    {
       "id": "pop",
       "name": "Bold",
       "name_hi": "बोल्ड",

@@ -95,6 +95,34 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
    (`music.duck`) and the start point (`music.start_s`). Changing music only remixes the final reel (scenes are
    reused), about 1 s. "No music" is also an option for owners who add trending audio inside Instagram.
 
+**P0. Fix now: why reels came out flat and AI video was never used** (found 18 Dec 2026, Shardul)
+1. **`.env`: `FAL_VIDEO_MODEL` pointed to Hailuo 2.3 Fast.** Hailuo only takes 6 or 10 s, so every scene video
+   failed and fell back to MiniMax H3 (minimum 5 s, about ₹28 a clip). Set
+   `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` in your `.env` (about ₹12 for a 3 s clip).
+2. **Install the worker requirements** (`pip install -r worker/requirements.txt`): without `google-genai` every
+   Nano Banana image fails before the call, so no AI scene can start.
+3. **The prompts told Gemini to avoid AI scenes** ("prefer real clips", "use one only where real clips cannot set
+   the mood", the ₹21 warning), and an AI scene could never show the product, so reels were mostly the same
+   uploaded clip. New engine features fix the product part:
+   - **AI scene with the real product on top:** `source.product_asset_id` (a product photo). The AI makes only the
+     moving background (Nano Banana still, then H3 Max Turbo); the photo is cut out and laid over it with its
+     original pixels (`product_motion`: rise, float, still; `product_scale` 0.3 to 0.9). Golden rule 1 holds.
+   - **`render/plan.py` `finish_plan()` now adds AI video to every reel:** photo scenes (hook first, then the
+     last) become AI scenes with the product on top, with background prompts from `data/ai_scenes.json`
+     (festival, then shop type). `AI_SCENES_PER_REEL` (default 2). Call `finish_plan` in `reel_plan`.
+   - In `prompts/reel_script.md`: drop the "prefer real clips / avoid AI" lines; ask for 2 AI scenes per reel
+     with `product_asset_id` set to the best product photo, `ai_prompt` describing only the setting.
+4. **The design was plain** compared with good shop creatives (Scalio's posts): one line of text on a photo.
+   New **poster** style (`text_style: "poster"`, also for posts: `make_post(..., style="poster", brand=...,
+   brand_local=...)`): brand tab, kicker with burst marks, huge two-colour headline, sub-line on a yellow ribbon,
+   a rich AI-made set behind the product. Markup: `kicker | headline with *key word* | sub-line`.
+   - Prompts: write all three parts; headlines as questions, comparisons or guides ("Mithai ya Cake? Kaise
+     Chunein"), Roman Hinglish unless the shop chose a script.
+   - Fill `spec.brand_name` and `spec.brand_local` from the shop in `reel_plan`; pass `brand`/`brand_local`
+     to `make_post` in `post_generate`. Make `poster` the default style for posts and reel covers.
+   - App: allow up to 3 AI scenes (`MAX_AI_SHOTS` in `ai/tasks.py` and `app/src/lib/reel.ts`), and show the
+     product picker and motion on AI scenes (fields are in `EDIT_FIELD_HELP`).
+
 **P4d. Music and quick tips** (new, 18 Dec 2026; engine side done on `shardul/video-engine`).
 - In `reel_plan`, replace the style-only fallback with one call that also sets the music:
   `from render.plan import finish_plan` then
