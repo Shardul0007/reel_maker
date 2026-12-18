@@ -24,6 +24,8 @@ USD_PER_SECOND = {
     "minimax/h3-max-turbo/image-to-video": {"480P": 0.025, "768P": 0.04},
     "minimax/h3/image-to-video": {"480P": 0.05, "768P": 0.06},
 }
+# Shortest clip each model accepts (fal returns 422 below it). Longer is fine: the engine trims the clip.
+MIN_SECONDS = {"minimax/h3/image-to-video": 5.0}
 POLL_SECONDS = 5
 TIMEOUT_SECONDS = 240     # then retry once on the fallback model
 
@@ -93,13 +95,14 @@ class FalVideo(VideoAI):
         for model in dict.fromkeys([self.model, self.fallback]):   # each once, in order
             if not model:
                 continue
+            seconds = max(duration_s, MIN_SECONDS.get(model, 2.0))
             try:
-                mp4 = self._run(model, image, prompt, duration_s)
+                mp4 = self._run(model, image, prompt, seconds)
             except Exception as exc:  # noqa: BLE001 - retry once on the fallback, then give up
                 errors.append(f"{model}: {exc}")
                 print(f"[fal] {exc}")
                 continue
             price = USD_PER_SECOND.get(model, {}).get(self.resolution, 0.06)
-            return ProviderResult(data=mp4, cost_inr=price * duration_s * USD_TO_INR, model=model,
-                                  units=duration_s, provider="fal")
+            return ProviderResult(data=mp4, cost_inr=price * seconds * USD_TO_INR, model=model,
+                                  units=seconds, provider="fal")
         raise FalError("; ".join(errors) or "no fal model configured")
