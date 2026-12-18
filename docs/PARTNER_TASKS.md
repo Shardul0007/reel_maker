@@ -95,6 +95,24 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
    (`music.duck`) and the start point (`music.start_s`). Changing music only remixes the final reel (scenes are
    reused), about 1 s. "No music" is also an option for owners who add trending audio inside Instagram.
 
+**P0b. Shop character and expressive voice** (18 Dec 2026, Shardul; engine done, tested live: Rs 98 a reel)
+- **Shop character** (your idea): `render/character.py` `make_character(providers, shop_id, shop)` designs the
+  shop's recurring person with Gemini (name, look, personality, catchphrase) and draws a reference portrait with
+  Nano Banana (about Rs 3.6, once per shop). Store the returned dict with the shop (e.g. `shops.character` jsonb:
+  `{name, description, personality, catchphrase, image_asset_id}`; schema change needs both of us) and pass it to
+  `plan_story(..., character=char)` and `story_to_spec(..., character=char)`. Shots with `"character": true` send
+  the portrait plus the product photo to Nano Banana for the first frame, so she looks the same in every reel;
+  the video model animates that frame. App: a "Your character" card in setup (portrait, name, "Naya banao",
+  or the owner describes one in her own words: `make_character(..., description="...")`).
+- **Expressive voice**: `render/voice.py`. The story planner writes emotion tags inside lines
+  (`[sighs] Diwali kal hai... [frustrated] kuch nahi hai!`) and a `voice_style` per shot. `VOICE_ENGINE` in
+  `.env`: `elevenlabs` (default with a fal key: Eleven v4, reads the tags in place, $0.08 per 1,000 characters,
+  about Rs 2 a reel; voice `ELEVENLABS_VOICE`, default Aria), `gemini` (Gemini 3.8 Flash TTS, voice
+  `GEMINI_TTS_VOICE`, default Kore) or `sarvam` (Bulbul, flat; also the fallback). Captions never show the tags.
+  All three read Hinglish word for word in our test; Gemini's Leda voice added words, so don't use it. Samples:
+  `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
+  (`voice.style`) in each scene editor.
+
 **P0a. Story reels: the new main reel flow** (18 Dec 2026, Shardul; engine done, tested live: 5 shots, 17 s, Rs 81)
 Shardul decided: reels are made fresh by the AI from a story, not cut from uploaded clips, and the product may be
 AI-enhanced as long as its design stays recognisable (golden rule 1 is changed in `CLAUDE.md`).
