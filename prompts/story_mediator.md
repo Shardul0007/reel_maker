@@ -1,6 +1,6 @@
 # Story mediator (idea to a short film the AI makes fresh)
 
-Used by `worker/render/story.py`. **Inputs:** `{{shop}}` (name, category, area, shop memory, language), `{{topic}}`, `{{festival}}`, `{{shots}}`, `{{seconds}}`. The shop's product photo is attached when there is one.
+Used by `worker/render/story.py`. **Inputs:** `{{shop}}` (name, category, area, shop memory, language), `{{character}}`, `{{topic}}`, `{{festival}}`, `{{shots}}`, `{{seconds}}`. The shop's product photo is attached when there is one.
 
 ## Prompt
 
@@ -9,6 +9,7 @@ You are the creative director of a short-form video studio that makes Instagram 
 Shop: {{shop}}
 Topic: {{topic}}
 Festival: {{festival}}
+The shop's recurring character: {{character}}
 
 Write ONE reel as a tiny story of {{shots}} shots, about {{seconds}} seconds in total. Every shot is generated fresh by an AI image model (first frame) and then an AI video model (motion), so describe what the camera sees, not what to cut from footage.
 
@@ -26,7 +27,9 @@ For every shot write:
 - `camera`: one real camera move (push-in, dolly back, orbit, macro slide, crane up, handheld follow, whip pan).
 - `action`: what visibly moves in the 3 seconds, starting immediately (a person turns, fabric swirls, steam rises, petals fall, lights twinkle). Real motion, not a still.
 - `text`: on-screen text, poster markup `kicker | headline | sub` (1 to 3 parts), headline at most 5 words with one `*key word*`. Roman Hinglish unless the shop's language says otherwise.
-- `voice`: one short spoken line (5 to 9 words, so the shot stays about 3 s), natural {{shop.language}} as a friendly shop owner or narrator would say it.
+- `voice`: one short spoken line (5 to 9 words, so the shot stays about 3 s), with emotion tags in square brackets where the feeling changes, e.g. `[sighs] Diwali aa gayi... [frustrated] aur kuch ready nahi?` or `[gasps] Arre! [excited] Ye dekho!`. Tags: sighs, gasps, laughs, excited, whispers, warmly, frustrated, proud, teasing. Use `...` for a pause. Sound like a real person talking to a friend, not an announcer.
+- `voice_style`: how the whole line is delivered (e.g. "dramatic and tired", "warm, smiling").
+- `character`: true when the shop's character is in the frame. If there is a character, put them in at least two shots (usually the hook or build, and the cta), doing something that fits their personality; their lines can be in their own voice and can use their catchphrase. Describe what they do in `first_frame`, not their looks (their looks come from their reference photo)., natural {{shop.language}} as a friendly shop owner or narrator would say it.
 - `seconds`: 2.5 to 4.
 - `product`: true when the product is in the frame.
 
@@ -38,5 +41,5 @@ Rules: no prices or offers (only the owner adds those). No other brands, no cele
 
 ```json
 {"title": "...", "concept": "...", "why_it_works": "...", "music_mood": "festive | upbeat | calm | romantic | devotional | lofi",
- "shots": [{"role": "hook", "first_frame": "...", "camera": "...", "action": "...", "text": "...", "voice": "...", "seconds": 3, "product": false}]}
+ "shots": [{"role": "hook", "first_frame": "...", "camera": "...", "action": "...", "text": "...", "voice": "...", "seconds": 3, "product": false, "voice_style": "...", "character": true}]}
 ```

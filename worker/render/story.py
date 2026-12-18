@@ -30,10 +30,13 @@ SHOT_SCHEMA = {
         "action": {"type": "string"},
         "text": {"type": "string"},
         "voice": {"type": "string"},
+        "voice_style": {"type": "string"},
         "seconds": {"type": "number"},
         "product": {"type": "boolean"},
+        "character": {"type": "boolean"},
     },
-    "required": ["role", "first_frame", "camera", "action", "text", "voice", "seconds", "product"],
+    "required": ["role", "first_frame", "camera", "action", "text", "voice", "voice_style", "seconds", "product",
+                 "character"],
 }
 STORY_SCHEMA = {
     "type": "object",
@@ -59,28 +62,29 @@ FALLBACK = {   # mock mode and a safety net if the mediator returns nothing usab
         {"role": "hook", "product": False, "seconds": 3,
          "first_frame": "a young Indian woman in front of an open wardrobe full of clothes, holding two outfits, confused, warm evening light, diyas on the shelf",
          "camera": "slow push-in on her face", "action": "she throws the outfits on the bed and sighs",
-         "text": "Diwali Party | Kya *Pehnu*? | Har saal wahi confusion", "voice": "Har Diwali wahi sawaal, kya pehnu?"},
+         "text": "Diwali Party | Kya *Pehnu*? | Har saal wahi confusion", "voice": "[sighs] Har Diwali wahi sawaal... kya pehnu?", "voice_style": "frustrated, dramatic", "character": False},
         {"role": "build", "product": True, "seconds": 3.5,
          "first_frame": "the blouse on a dress form in a softly lit boutique, silk sarees stacked behind, marigold garlands",
          "camera": "slow orbit around the dress form", "action": "fairy lights twinkle and a silk dupatta drifts past",
-         "text": "Phir mila | *Ye* Blouse", "voice": "Phir dikha ye blouse."},
+         "text": "Phir mila | *Ye* Blouse", "voice": "[gasps] Arre! Ye dekho!", "voice_style": "surprised and delighted", "character": True},
         {"role": "reveal", "product": True, "seconds": 3.5,
          "first_frame": "extreme close-up of the blouse's gold zari embroidery, shallow depth of field, warm light",
          "camera": "macro slide across the embroidery", "action": "light glints across the gold threads",
-         "text": "Haath ki *zari* | Har motif haath se", "voice": "Har motif, haath se bana."},
+         "text": "Haath ki *zari* | Har motif haath se", "voice": "[whispers] Har motif... haath se bana.", "voice_style": "intimate, proud", "character": False},
         {"role": "proof", "product": True, "seconds": 3.5,
          "first_frame": "the same young woman wearing the blouse with a silk saree, on a terrace with diyas and fairy lights at dusk",
          "camera": "slow dolly back revealing her", "action": "she turns with a smile as sparklers glow behind her",
-         "text": "Sabki *nazar* | Sirf aap par", "voice": "Aur is Diwali, sabki nazar sirf aap par."},
+         "text": "Sabki *nazar* | Sirf aap par", "voice": "[excited] Is Diwali, sabki nazar sirf aap par!", "voice_style": "excited, confident", "character": False},
         {"role": "cta", "product": True, "seconds": 3,
          "first_frame": "the blouse displayed at the boutique counter with diyas and marigolds, the shop's warm interior behind",
          "camera": "gentle push-in", "action": "diya flames flicker, petals fall softly",
-         "text": "Paschim Vihar | Aaj Hi *Aaiye* | Naap dijiye, 7 din mein ready", "voice": "Paschim Vihar aaiye, aaj hi."},
+         "text": "Paschim Vihar | Aaj Hi *Aaiye* | Naap dijiye, 7 din mein ready", "voice": "[warmly] Paschim Vihar aaiye... aaj hi!", "voice_style": "warm, smiling, inviting", "character": True},
     ],
 }
 
 
-def _prompt(shop: dict, topic: str, festival: Optional[str], n: int, seconds: int) -> str:
+def _prompt(shop: dict, topic: str, festival: Optional[str], n: int, seconds: int,
+            character: Optional[dict] = None) -> str:
     base = (REPO_ROOT / "prompts" / "story_mediator.md").read_text(encoding="utf-8")
     body = base.split("## Prompt", 1)[-1].split("## Output", 1)[0]
     return (body.replace("{{shop}}", json.dumps({k: shop.get(k) for k in ("name", "category", "area", "memory",
@@ -90,9 +94,9 @@ def _prompt(shop: dict, topic: str, festival: Optional[str], n: int, seconds: in
 
 
 def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None, n_shots: int = 5,
-               seconds: int = 16, product_photo: Optional[bytes] = None):
+               seconds: int = 16, product_photo: Optional[bytes] = None, character: Optional[dict] = None):
     """(story dict, ProviderResult or None). The product photo, if given, lets Gemini see what it is writing about."""
-    r = providers.text.generate_json("story_mediator", _prompt(shop, topic, festival, n_shots, seconds),
+    r = providers.text.generate_json("story_mediator", _prompt(shop, topic, festival, n_shots, seconds, character),
                                      STORY_SCHEMA, images=[product_photo] if product_photo else None)
     story = r.data if isinstance(r.data, dict) and len(r.data.get("shots") or []) >= 3 else FALLBACK
     return story, r
@@ -100,7 +104,8 @@ def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None
 
 def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_id: str = "story",
                   brand: Optional[str] = None, brand_local: Optional[str] = None,
-                  festival: Optional[str] = None, voice: bool = True) -> ReelSpec:
+                  festival: Optional[str] = None, voice: bool = True,
+                  character: Optional[dict] = None) -> ReelSpec:
     """One AI scene per shot. Product shots are staged with the owner's photos (rotating through them)."""
     scenes = []
     k = 0
@@ -108,6 +113,8 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
         product = bool(shot.get("product")) and product_asset_ids
         src = {"ai_prompt": shot["first_frame"].rstrip(". ") + INDIA,
                "ai_motion": f"{shot.get('camera', '').strip()}; {shot.get('action', '').strip()}".strip("; ")}
+        if character and shot.get("character"):
+            src["with_character"] = True
         if product:
             src.update(product_asset_id=product_asset_ids[k % len(product_asset_ids)], product_mode="staged")
             k += 1
@@ -117,11 +124,12 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
             # every shot uses the poster layers (kicker | headline | ribbon); the shop's tab only on the first and last
             "text": {"content": shot.get("text") or "", "position": "top", "style": "poster",
                      "scale": 1.25 if shot.get("role") in ("hook", "cta") else 1.1},
-            "voice": {"line": (shot.get("voice") or None) if voice else None},
+            "voice": {"line": (shot.get("voice") or None) if voice else None,
+                      "style": shot.get("voice_style") or None},
             "source": src,
         })
     return ReelSpec.model_validate({
         "id": reel_id, "shop_id": shop_id, "title": story.get("title", ""), "festival_id": festival,
         "text_style": "pop", "brand_name": brand, "brand_local": brand_local, "scenes": scenes,
-        "music": {"mood": story.get("music_mood")},
+        "music": {"mood": story.get("music_mood")}, "character": character,
     })

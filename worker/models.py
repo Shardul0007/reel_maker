@@ -30,6 +30,7 @@ class SceneSource(BaseModel):
     # "staged": Nano Banana puts the product INTO the scene (AI-enhanced, design kept faithful; golden rule 1 as
     # changed 18 Dec 2026), then the video model animates it. "overlay": the cut-out is laid over the AI video.
     product_mode: Literal["overlay", "staged"] = "overlay"
+    with_character: bool = False      # the shop's character (spec.character) appears in this shot
     ai_motion: Optional[str] = None   # the shot's camera and action for the video model (story shots); None = gentle
 
 
@@ -69,6 +70,9 @@ TEXT_LOOK_FIELDS = ("position", "size", "style", "font", "scale", "color", "high
 class SceneVoice(BaseModel):
     line: Optional[str] = None
     language: Optional[str] = None  # BCP-47 like hi-IN, en-IN, ta-IN; None = the reel's language (Sarvam's 11)
+    # Delivery direction for the expressive voice (render/voice.py), e.g. "excited, like showing a friend".
+    # The line itself may carry inline emotion tags such as "[sighs]" or "[excited]"; captions never show them.
+    style: Optional[str] = None
     audio_asset_id: Optional[str] = None
     audio_duration_s: Optional[float] = None
 
@@ -133,6 +137,9 @@ class ReelSpec(BaseModel):
     text_style: str = "bold_center"
     brand_name: Optional[str] = None     # shown in the poster look's brand tab (shop name)
     brand_local: Optional[str] = None    # the shop name in the local script, e.g. "गुप्ता बुटीक"
+    # The shop's recurring character (render/character.py): {name, description, personality, catchphrase,
+    # image_asset_id}. Shots with source.with_character show this person, drawn from the reference portrait.
+    character: Optional[dict] = None
     version: int = 1
     scenes: list[Scene] = Field(default_factory=list)
 
@@ -153,11 +160,13 @@ DEMO_EDIT_FIELDS = {
     "text.box_color", "text.x", "text.y", "text.angle", "text.animation", "voice.language",
     # AI scene with the real product on top
     "source.product_asset_id", "source.product_motion", "source.product_scale",
+    "voice.style",
 }
 EDIT_FIELDS = DEMO_EDIT_FIELDS
 
 # What each editable field takes: for the AI edit prompt and the app's customize panel.
 EDIT_FIELD_HELP = {
+    "voice.style": "how the line is spoken: e.g. excited, warm and smiling, whispering a secret, dramatic",
     "source.product_asset_id": "AI scene: the owner's product photo to show on top of the AI video (original pixels)",
     "source.product_motion": "float, rise or still: how the product moves over the AI video",
     "source.product_scale": "0.3 to 0.9: product height as a share of the screen",
@@ -210,7 +219,7 @@ def apply_patch(spec: ReelSpec, patch: SmartEditPatch, allowed: set[str] = DEMO_
         setattr(obj, parts[-1], change.value)
         if change.field in ("source.product_asset_id", "source.product_scale"):
             scene.source.product_cutout_asset_id = None   # cut out again at the new size
-        if change.field in ("voice.line", "voice.language"):
+        if change.field in ("voice.line", "voice.language", "voice.style"):
             scene.voice.audio_asset_id = None      # voice must be regenerated
             scene.voice.audio_duration_s = None
         if change.field == "source.ai_prompt":

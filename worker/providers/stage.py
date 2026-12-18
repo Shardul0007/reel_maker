@@ -10,6 +10,7 @@ over a plain background, so mock mode keeps working (golden rule 7).
 from __future__ import annotations
 
 import io
+from typing import Optional
 
 from PIL import Image, ImageDraw
 
@@ -23,21 +24,38 @@ FAITHFUL = ("The attached photo shows the shop's real product. Put THIS exact pr
 SIZES = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080)}
 
 
-def stage_product(providers, product_photo: bytes, scene_prompt: str, aspect: str = "9:16") -> ProviderResult:
+CHARACTER = ("The {n} attached photo shows the shop's recurring character, {name}: {desc}. Show THIS exact person: "
+             "same face, skin tone, hair, build and signature outfit and accessory, so viewers recognise her across "
+             "reels. Natural expression and pose for the scene.")
+
+
+def stage_product(providers, product_photo: Optional[bytes], scene_prompt: str, aspect: str = "9:16",
+                  character: Optional[dict] = None, character_photo: Optional[bytes] = None) -> ProviderResult:
+    """First frame with the product and/or the shop's character in it (each from its reference photo)."""
     live = getattr(providers.image, "_live", providers.image)
     if type(live).__name__ == "NanoBanana3":
-        return _nano_banana(live, product_photo, scene_prompt, aspect)
-    return _mock(product_photo, scene_prompt, aspect)
+        return _nano_banana(live, product_photo, scene_prompt, aspect, character, character_photo)
+    return _mock(product_photo or character_photo, scene_prompt, aspect)
 
 
-def _nano_banana(nb, product_photo: bytes, scene_prompt: str, aspect: str) -> ProviderResult:
+def _nano_banana(nb, product_photo: Optional[bytes], scene_prompt: str, aspect: str, character: Optional[dict] = None,
+                 character_photo: Optional[bytes] = None) -> ProviderResult:
     from google.genai import types
 
     from . import gemini as g
 
-    prompt = (f"{FAITHFUL}\n\nScene (vertical {aspect} photograph, premium Indian advertising look, natural "
-              f"realistic light, no text, no watermark): {scene_prompt}")
-    contents = [types.Part.from_bytes(data=product_photo, mime_type=g._sniff_mime(product_photo, "image/jpeg")), prompt]
+    contents, rules = [], []
+    if product_photo:
+        contents.append(types.Part.from_bytes(data=product_photo, mime_type=g._sniff_mime(product_photo, "image/jpeg")))
+        rules.append(FAITHFUL.replace("The attached photo", "The first attached photo"))
+    if character_photo and character:
+        contents.append(types.Part.from_bytes(data=character_photo,
+                                              mime_type=g._sniff_mime(character_photo, "image/jpeg")))
+        rules.append(CHARACTER.format(n="second" if product_photo else "attached", name=character.get("name", ""),
+                                      desc=character.get("description", "")))
+    prompt = ("\n\n".join(rules) + f"\n\nScene (vertical {aspect} photograph, premium Indian advertising look, "
+              f"natural realistic light, no text, no watermark): {scene_prompt}")
+    contents.append(prompt)
     config = types.GenerateContentConfig(
         response_modalities=["IMAGE"],
         image_config=types.ImageConfig(aspect_ratio=aspect, image_size="1K"),

@@ -18,6 +18,7 @@ from storage import asset_path, save_generated
 from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
 from .poster import poster_ass
+from .voice import spoken_text, synthesize
 from .captions import ass_filter, build_ass, look_for, sfx_cues, spoken_words
 from .sfx import sfx_inputs_and_graph
 from .words import word_timings
@@ -84,8 +85,8 @@ def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: lis
         scene.voice.audio_duration_s = None
         return None
     if not scene.voice.audio_asset_id:
-        r = providers.tts.synthesize(scene.voice.line, language=voice_language(scene, spec),
-                                     speaker=spec.voice.speaker, pace=spec.voice.pace)
+        r = synthesize(providers, scene.voice.line, scene.voice.style, language=voice_language(scene, spec),
+                       speaker=spec.voice.speaker, pace=spec.voice.pace)
         costs.append(r)
         scene.voice.audio_asset_id = save_generated(spec.shop_id, r.data, "wav")
         scene.voice.audio_duration_s = wav_duration_bytes(r.data)
@@ -105,9 +106,16 @@ def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: 
     if not src.ai_prompt:
         raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
     if not src.ai_still_asset_id:
-        if src.product_asset_id and src.product_mode == "staged":   # the product inside the scene
+        char = spec.character if (src.with_character and spec.character and spec.character.get("image_asset_id")) \
+            else None
+        staged = src.product_asset_id and src.product_mode == "staged"
+        if staged or char:   # the product and/or the shop's character inside the scene
             from providers.stage import stage_product
-            r = stage_product(providers, asset_path(spec.shop_id, src.product_asset_id).read_bytes(), src.ai_prompt)
+            r = stage_product(providers,
+                              asset_path(spec.shop_id, src.product_asset_id).read_bytes() if staged else None,
+                              src.ai_prompt, character=char,
+                              character_photo=asset_path(spec.shop_id, char["image_asset_id"]).read_bytes()
+                              if char else None)
             costs.append(r)
             src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
             src.ai_clip_asset_id = None
@@ -263,7 +271,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             text = scene.text.content.strip()
             style = scene.text.style or spec.text_style          # the scene's own style, else the reel's
             words_anim = (scene.text.animation or look_for(style).anim) == "words"
-            spoken = scene.voice.line.strip() if (scene.voice.line and voice_path and words_anim) else None
+            spoken = spoken_text(scene.voice.line) if (scene.voice.line and voice_path and words_anim) else None
             times = (word_timings(spoken_words(spoken), voice_path, scene.voice.audio_asset_id, providers, costs,
                                   voice_language(scene, spec))
                      if spoken else None)

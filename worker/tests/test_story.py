@@ -39,3 +39,27 @@ def test_ai_music_prompt_and_no_key(monkeypatch):
     assert "dhol" in prompt and "no vocals" in prompt and "Diwali blouse" in prompt
     monkeypatch.setattr(ai_music, "has_key", lambda name: False)
     assert ai_music.add_ai_music(spec).music.track is None          # mock mode: no music, no error
+
+
+def test_character_and_voice_tags_flow_into_the_spec():
+    from render.story import FALLBACK, story_to_spec
+    from render.voice import spoken_text
+    char = {"name": "Meera Didi", "description": "x", "image_asset_id": "c1"}
+    spec = story_to_spec(FALLBACK, "s", ["p1"], character=char)
+    assert spec.character["name"] == "Meera Didi"
+    assert [s.id for s in spec.scenes if s.source.with_character] == ["s2", "s5"]
+    assert spec.scenes[0].voice.style == "frustrated, dramatic"
+    assert spoken_text(spec.scenes[1].voice.line) == "Arre! Ye dekho!"           # tags never reach captions
+    assert spoken_text("[sighs] Diwali aa gayi... [frustrated] kuch nahi?") == "Diwali aa gayi... kuch nahi?"
+
+
+def test_mock_character_runs_without_keys(tmp_path, monkeypatch):
+    import config, storage
+    for mod in (config, storage):
+        monkeypatch.setattr(mod, "LOCAL_MEDIA_DIR", tmp_path)
+    from providers import Providers
+    from providers.mock import MockImage, MockSTT, MockText, MockTTS, MockVideo
+    from render.character import make_character
+    p = Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
+    char, costs = make_character(p, "s", {"name": "Gupta Boutique", "category": "boutique"})
+    assert char["name"] and storage.asset_path("s", char["image_asset_id"]).exists()
