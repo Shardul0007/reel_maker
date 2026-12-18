@@ -27,6 +27,6 @@ Worker: [`worker/README.md`](worker/README.md). App: [`app/README.md`](app/READM
 | Person | Owns |
 | --- | --- |
 | Shardul | Video and media engine: scene rendering, joining, per-scene re-render, compositing, cut-out, text overlays, job runner |
-| Partner | All API accounts and keys, provider clients (Gemini, Nano Banana 3, fal video, Sarvam), prompts and AI tasks, the Next.js app, Supabase and R2 setup |
+| Partner | All API accounts and keys, provider clients (Gemini, Nano Banana 3, fal video, Sarvam), prompts and AI tasks, the Next.js app, Supabase setup (database and file storage) |
 
 Details and the day-by-day plan: [`docs/TASKS.md`](docs/TASKS.md).

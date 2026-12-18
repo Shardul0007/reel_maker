@@ -13,7 +13,7 @@ Make it an installable web app (manifest + icons) so owners can add it to their 
 ## Rules
 
 - The browser never calls a model or holds an API key. Server routes (`src/app/api/...`) talk to Supabase with the service role key and to the worker with `X-Worker-Secret`.
-- Uploads: a server route creates the `assets` row and returns a presigned R2 PUT URL; the browser uploads straight to R2. Videos can be large; keep them out of Supabase storage.
+- Uploads: a server route creates the `assets` row and returns a signed Supabase Storage upload URL; the browser uploads straight to the bucket (50 MB per file on the free plan).
 - Slow work = insert a row in `jobs`, then poll it (or Supabase Realtime) and show progress.
 - Any price or offer needs an explicit owner confirmation tap before it is used.
 
@@ -21,7 +21,7 @@ Make it an installable web app (manifest + icons) so owners can add it to their 
 
 | Screen | What it does | Backend |
 | --- | --- | --- |
-| Shop setup | Upload 15 photos and 4 videos; record a voice note | assets + R2; `POST /ai/voice-note`; job `shop_memory` |
+| Shop setup | Upload 15 photos and 4 videos; record a voice note | assets + Supabase Storage; `POST /ai/voice-note`; job `shop_memory` |
 | Summary read-back | Shows and plays "Maine samjha: …"; buttons Sahi hai / Badlo | `voice_notes`, summary audio |
 | Ideas board | This week's 5 post ideas and 2 reel ideas, tied to festivals; approve or skip | job `ideas_generate`; `ideas` |
 | Post | Pick product photo, see generated post, edit headline, confirm offer, redo background (3 free redos) | job `post_generate`; `posts` |

@@ -67,7 +67,7 @@ So the whole pipeline runs without keys. Files go to `LOCAL_MEDIA_DIR` (default 
 | --- | --- | --- |
 | `config.py` | shared | done |
 | `models.py` | shared (change together) | done |
-| `storage.py` | local part done; R2 part: partner | partial |
+| `storage.py` | local + Supabase Storage (`STORAGE_BACKEND`) | done |
 | `providers/base.py` | shared (change together) | done |
 | `providers/mock.py` | shared | done |
 | `providers/gemini.py`, `fal_video.py`, `sarvam.py` | partner | stubs |

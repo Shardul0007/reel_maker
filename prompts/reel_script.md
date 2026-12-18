@@ -12,7 +12,7 @@ Shop memory: {{shop_memory}}
 
 - 4 to 6 scenes. Durations add up to about {{target_seconds}} s.
 - Prefer real clips and photos from the shop memory (use their asset ids and the best start/end seconds).
-- `ai_shot` only for mood scenes without the product; at most 2. Write `ai_prompt` as a visual description for a 9:16 image: setting, light, mood, camera. Never describe the product.
+- `ai_shot` only for mood scenes without the product; at most 2 per reel, each 3 to 6 s. Write `ai_prompt` as a visual description for a 9:16 image of a mood scene: setting, light, decor, camera. Never the product, no people, no text, no logos. Each AI shot costs about ₹21, so use one only where real clips and photos cannot set the mood.
 - Text: under 6 words. Position `top` if the subject fills the centre.
 - Voice line: under 15 words, natural spoken {{language}}; leave null where silence is better.
 - No prices or offers unless they are in the idea as owner-confirmed.

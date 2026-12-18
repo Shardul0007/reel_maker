@@ -22,10 +22,10 @@ Step-by-step checklist: [`docs/PARTNER_TASKS.md`](PARTNER_TASKS.md).
 
 Everything that talks to outside services, plus the screens.
 
-- **Accounts and keys** (day 1): Google AI Studio (add billing for Nano Banana 3, about ₹500), fal.ai ($10 credit), Sarvam (about ₹200), Supabase project, Cloudflare R2 bucket. Put keys only in `.env`; share them with Shardul privately (never in git, never in chat logs).
+- **Accounts and keys** (day 1): Google AI Studio (add billing for Nano Banana 3, about ₹500), fal.ai ($10 credit), Sarvam (about ₹200), Supabase project (its Storage bucket replaced Cloudflare R2 on 18 Dec 2026). Put keys only in `.env`; share them with Shardul privately (never in git, never in chat logs).
 - `worker/providers/`: real clients behind the interfaces in `docs/contracts.md` (Gemini text, Nano Banana 3, H3 Max Turbo on fal, Sarvam speech-to-text and text-to-speech). Each returns its cost in rupees.
 - `worker/ai/` and `prompts/`: shop memory, voice-note summary, ideas mediator, caption, reel script, smart edit. All return JSON validated against the schemas in `docs/contracts.md`.
-- `app/`: Next.js app (screens listed in `app/README.md`), Supabase tables from `db/schema.sql`, upload to R2.
+- `app/`: Next.js app (screens listed in `app/README.md`), Supabase tables from `db/schema.sql`, upload to Supabase Storage.
 - `data/`: keep the festival calendar and weekly trend templates up to date.
 
 ## Progress
@@ -47,7 +47,7 @@ Before day 1: Partner has created the accounts (or at least Supabase and AI Stud
 
 | Day | Shardul | Partner | Done when |
 | --- | --- | --- | --- |
-| 1 | `worker/models.py` agreed; render one `photo_zoom` scene and one `real_clip` scene with text and a mock voice | Accounts, `.env`, Supabase tables, R2 bucket; Next.js app shell with upload to R2 | A scene MP4 plays; a photo uploaded from the app shows up in R2 |
+| 1 | `worker/models.py` agreed; render one `photo_zoom` scene and one `real_clip` scene with text and a mock voice | Accounts, `.env`, Supabase tables, storage bucket; Next.js app shell with upload to Supabase Storage | A scene MP4 plays; a photo uploaded from the app shows up in storage |
 | 2 | Text overlays (Hindi checked); voice-fit timing (scene stretches to fit voice) | Sarvam STT and TTS providers; voice note, summary and read-back screen; shop memory task | Owner speaks, hears the summary back, taps Correct |
 | 3 | Post pipeline: cut-out, composite onto background, template text; join scenes with music | Nano Banana 3 provider; ideas mediator task with festivals and trends; ideas board and post screens | A real post comes out of the app with the original product untouched |
 | 4 | Full reel render from a spec; AI-shot scenes (still to clip) wired to providers | fal video provider (H3 Max Turbo); reel script task; reel plan screen with scene cards | A 4-scene reel renders end to end from the app |

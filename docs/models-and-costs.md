@@ -40,7 +40,7 @@ Prices checked 15 to 17 Dec 2026. ₹92 per US dollar. Google bills in India may
 | Google AI Studio (billing on the project) | ₹500 | About 130 to 150 Nano Banana 3 images |
 | fal.ai | $10 (about ₹920) | About 45 H3 Max Turbo clips of 5 s at 768p ($1 already spent on the model test) |
 | Sarvam | ₹200 | Hundreds of voiceovers and voice notes |
-| Supabase, Cloudflare R2, Cloud Run | ₹0 | Free tiers |
+| Supabase (database + Storage), Cloud Run | ₹0 | Free tiers |
 | **Total** | **About ₹1,600** | Building, testing and demo reels |
 
 Per shop per month after that: roughly ₹100 to ₹150 (posts about ₹30 to ₹65, one reel with AI shots about ₹40 to ₹60, the rest near zero).
@@ -62,6 +62,6 @@ Per shop per month after that: roughly ₹100 to ₹150 (posts about ₹30 to �
 ## Infrastructure free tiers
 
 - Supabase Free: 500 MB database, 1 GB file storage, 50 MB max upload, pauses after a week without use. Keep media out of Supabase storage.
-- Cloudflare R2: 10 GB storage free, no download fees.
+- Supabase Storage (replaced Cloudflare R2 on 18 Dec 2026; R2 would not take an Indian card): 1 GB free, 50 MB per file on the free plan. Backblaze B2 (10 GB free, S3-compatible) is the next step if the pilot outgrows it.
 - Cloud Run: 2 million requests and 180,000 vCPU-seconds a month free.
 - Vercel Hobby is for non-commercial use; host on Cloud Run or Cloudflare Pages once shops pay.

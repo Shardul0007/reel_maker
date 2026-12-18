@@ -10,7 +10,7 @@ Decided 17 Dec 2026. The demo does one job well: a shop owner gives photos, vide
    ▼
  Next.js server routes ──────► Supabase (Postgres: shops, assets, ideas, posts, reels, jobs, costs)
    │   │                              ▲
-   │   └─ presigned upload URL ──► Cloudflare R2 (all photos, videos, audio, renders)
+   │   └─ signed upload URL ───► Supabase Storage (all photos, videos, audio, renders)
    │                                  ▲
    ▼  HTTP (quick AI calls)           │
  Worker (Python, FastAPI + job loop) ─┘   runs on a laptop for the demo, Cloud Run later

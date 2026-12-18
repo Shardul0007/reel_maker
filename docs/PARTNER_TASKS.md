@@ -20,7 +20,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 | fal (video) | working | About $9 left after the $1 model test. Set `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` |
 | Sarvam | key set | `SARVAM_TTS_SPEAKER` is still `PLACEHOLDER`: pick a stock Hindi voice |
 | Supabase | working | Tables created from `db/schema.sql`; the job runner passed a live check (`scripts/supabase_check.py`) |
-| Cloudflare R2 | coming | Until it is set, files stay in `LOCAL_MEDIA_DIR`; nothing breaks |
+| File storage | Supabase Storage | Replaced Cloudflare R2 on 18 Dec 2026 (R2 would not take an Indian card). `STORAGE_BACKEND=supabase`, bucket `reel-maker-media` (private) |
 | Pika | none | Optional (P5) |
 
 ### Video model: decided
@@ -59,7 +59,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   - "Photo hi theek hai (free)": sets `source.ai_use_still = true`, then queues `scene_render`.
 - Show the job status while it runs. One redo, then it counts against `FREE_REDOS_PER_ITEM`.
 
-**P5. Uploads to R2** (when the Cloudflare key arrives). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in R2 mode, and app uploads with presigned URLs. Keep the local mode working.
+**P5. Uploads to Supabase Storage** (replaces R2). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in Supabase mode, and app uploads with signed upload URLs. Keep the local mode working.
 
 **P6 (optional). Pika test.** Add `PIKA_API_KEY` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` ($0.20). Switch only if it clearly beats Turbo.
 
@@ -101,11 +101,11 @@ Notes for the partner from S3:
 - [ ] fal.ai: sign up, add $10 credit, create a key. Model: H3 Max Turbo, https://fal.ai/models/minimax/h3-max-turbo/image-to-video ($0.04 per second at 768p).
 - [ ] Sarvam: sign up, add about ₹200, create a key; pick a stock Hindi voice for `SARVAM_TTS_SPEAKER`.
 - [ ] Supabase: create a project; run `db/schema.sql` in the SQL editor.
-- [ ] Cloudflare R2: create bucket `reel-maker-media` and an API token.
+- [ ] ~~Cloudflare R2~~ Supabase Storage: private bucket `reel-maker-media` (the worker creates it: `storage.ensure_bucket()`).
 - [ ] Copy `.env.example` to `.env` and fill in everything.
-- [ ] Next.js app shell in `app/` (command and screen list in `app/README.md`) with upload to R2 via presigned URLs.
+- [ ] Next.js app shell in `app/` (command and screen list in `app/README.md`) with upload to Supabase Storage via signed upload URLs.
 
-Done when: `GET http://localhost:8000/health` shows your providers as `live`, and a photo uploaded from the app lands in R2.
+Done when: `GET http://localhost:8000/health` shows your providers as `live`, and a photo uploaded from the app lands in the storage bucket.
 
 ### Day 2: voice in and out
 
@@ -156,7 +156,7 @@ Done when: typing "text bada karo" re-renders only that scene.
 | `worker/providers/sarvam.py` | `SarvamSTT.transcribe`, `SarvamTTS.synthesize` |
 | `worker/ai/tasks.py` | `shop_memory`, `voice_summary`, `weekly_ideas`, `caption`, `reel_script`, `smart_edit` |
 | `worker/main.py` | `/ai/voice-note`, `/ai/smart-edit`, `/ai/caption`, `/tts/preview` |
-| `worker/storage.py` | R2 upload, download and lookup of `assets.storage_key` |
+| `worker/storage.py` | Supabase Storage upload, download and lookup of `assets.storage_key` |
 | `app/` | The whole Next.js app (`app/README.md`) |
 
 Each provider returns `ProviderResult(data, cost_inr, model, units, provider)`; prices are in the file headers and `docs/models-and-costs.md`.
