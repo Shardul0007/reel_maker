@@ -35,7 +35,8 @@ Both people build against these. Change them only together, in the same PR as th
     "zoom": "in | out | pan_left | pan_right",
     "ai_prompt": "ai_shot only: what the scene shows, never the product",
     "ai_still_asset_id": "ai_shot: Nano Banana 3 still, 9:16",
-    "ai_clip_asset_id": "ai_shot: H3 Max Turbo clip made from the still"
+    "ai_clip_asset_id": "ai_shot: H3 Max Turbo clip made from the still",
+    "ai_use_still": "ai_shot: false = video clip; true = the still with a slow zoom (free). Set by the owner ('Photo hi theek hai') or by the engine after 2 failed video calls"
   },
   "text": { "content": "Christmas special handwork blouses", "position": "top | center | bottom", "size": "s | m | l" },
   "voice": { "line": "Is Christmas, apne look mein thoda sparkle laaiye", "audio_asset_id": null, "audio_duration_s": null },
@@ -110,7 +111,7 @@ Every call returns a `ProviderResult(data, cost_inr, model)`.
 | --- | --- | --- | --- |
 | `TextAI` | `generate_json(task, prompt, schema, images=None, videos=None)` | prompt text, JSON schema, optional image/video bytes | `dict` matching schema |
 | `ImageAI` | `generate_background(prompt, reference=None, aspect="4:5")` | prompt, optional reference image bytes | PNG bytes (1K) |
-| `VideoAI` | `image_to_video(image, prompt, duration_s=6)` | 9:16 still PNG bytes | MP4 bytes |
+| `VideoAI` | `image_to_video(image, prompt, duration_s=5.0)`: scene length in seconds, 2 to 15, decimals allowed | 9:16 still PNG bytes | MP4 bytes (may run a little long; the engine trims it) |
 | `SpeechToText` | `transcribe(audio, language="hi-IN")` | audio bytes | `str` |
 | `TextToSpeech` | `synthesize(text, language="hi-IN", speaker=None, pace=1.0)` | text | WAV bytes |
 

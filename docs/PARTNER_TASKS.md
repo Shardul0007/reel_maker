@@ -8,45 +8,78 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - Branch `shardul/video-engine` (not merged yet): Shardul's finished video engine: Hindi text overlays, scene rendering, reel joining with music, single-scene re-render, posts with the original product pasted back. It will be merged into `main` later. **Do not edit `worker/render/` or `worker/jobs.py`**: those are Shardul's.
 - Your parts are stubs marked `TODO(partner)` in the code (list below).
 
-## Video work split (18 Dec 2026)
+## Current work split (18 Dec 2026)
 
-All APIs except video are working. We tested the video models (`docs/video-model-test.md`) and picked **H3 Max Turbo on fal** (`minimax/h3-max-turbo/image-to-video`, 768p, $0.04 per second, about 25 s per clip). **MiniMax H3** (`minimax/h3/image-to-video`) is the fallback. Hailuo is dropped. This is the work left to finish video.
+**Read this section first.** It replaces the day-by-day plan below wherever they differ.
 
-### Partner (provider, prompts, app)
+### Key status (18 Dec 2026)
 
-- [ ] **P1. `worker/providers/fal_video.py`: `FalVideo.image_to_video`.** Follow the steps in the file. The working request is in `worker/scripts/video_bakeoff.py` on branch `shardul/video-engine`. Retry once on MiniMax H3; return the clip bytes and `cost_inr`.
-  Done when: `python -c "from providers import get_providers; ..."` makes a real 5 s clip from a still, and the cost is logged.
-- [ ] **P2. Motion prompts.** Update `prompts/background.md` (motion section) and `prompts/reel_script.md`:
-  - each `ai_shot` gets one gentle motion line (slow push-in or slow orbit; lights flicker; "everything else stays unchanged");
-  - no people, no text, never the product;
-  - at most 2 AI shots per reel, 3 to 6 s each.
-- [ ] **P3. App: AI scene card.**
-  - Show the Nano Banana 3 still first (about ₹3).
-  - Buttons: "Video banao" (shows about ₹19 and about 30 s) and "Photo hi theek hai" (the still with a slow zoom, free).
-  - Show progress while the clip is made; let her redo once.
-- [ ] **P4. Cost and limits.** Log every video call in `costs` (model, seconds, rupees). Count redos against the 3 free redos. Block the call if the shop's monthly limit would be passed.
-- [ ] **P5 (optional). Pika H3 Flex.** If you make a Pika key (dev.pika.art), add `PIKA_API_KEY` to `.env` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` (costs $0.20). Switch only if it clearly beats Turbo.
+| Service | In Shardul's `.env` | Notes |
+| --- | --- | --- |
+| Gemini text + Nano Banana 3 | working | `gemini-nano-banana-3` is on the key (checked) |
+| fal (video) | working | About $9 left after the $1 model test. Set `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` |
+| Sarvam | key set | `SARVAM_TTS_SPEAKER` is still `PLACEHOLDER`: pick a stock Hindi voice |
+| Supabase | **URL and keys missing** (only the password) | Add `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Run `db/schema.sql` if you haven't |
+| Cloudflare R2 | coming | Until it is set, files stay in `LOCAL_MEDIA_DIR`; nothing breaks |
+| Pika | none | Optional (P5) |
 
-### Shardul (engine, jobs)
+### Video model: decided
 
-- [ ] **S1. Exact clip length.** Ask the provider for the scene's own length, not 6 or 10 s (Turbo accepts any length). Trim the extra 0.2 s, drop the clip's own audio, and scale 768x1344 to 1080x1920.
-- [ ] **S2. "Photo hi theek hai" in the engine.** Add a flag so an AI scene can be rendered as the still with a slow zoom (no video cost). If the video call fails twice, use the still automatically.
-- [ ] **S3. Job runner on Supabase.** Run `render_reel` and `rerender_scene` jobs from the `jobs` table; write cost rows; set the job status for the app to show.
-- [ ] **S4. End-to-end check.** Render a real 4-scene reel with real Turbo clips and real Sarvam voice. Then merge `shardul/video-engine` into `main` (pull request, partner reviews).
+**H3 Max Turbo on fal** (`minimax/h3-max-turbo/image-to-video`, 768p, $0.04 per second, about 25 s per clip). **MiniMax H3** (`minimax/h3/image-to-video`) is the fallback; Hailuo is dropped. The test and the numbers are in `docs/video-model-test.md`.
 
-### Agree together first (contract changes, golden rule 8)
+### Contract changes: done (18 Dec 2026, agreed by Shardul)
 
-1. In `worker/providers/base.py`, `VideoAI.image_to_video(duration_s)` becomes a float (any length) instead of 6 or 10.
-2. In `worker/models.py`, the scene source gets `ai_use_still: bool = False` (the "Photo hi theek hai" choice).
+1. `VideoAI.image_to_video(image, prompt, duration_s: float = 5.0)`. It asks for the scene's own length (2 to 15 s, decimals allowed), not 6 or 10.
+2. `SceneSource.ai_use_still: bool = False`. When true, the AI scene is the still with a slow zoom, which costs nothing. Smart edit may change it (`source.ai_use_still` is in `DEMO_EDIT_FIELDS`).
 
-Update `docs/contracts.md` in the same PR.
+`docs/contracts.md` is updated. Build against these.
 
-### Order
+### Partner: do these, in this order
 
-1. Agree the two contract changes.
-2. In parallel: P1 + P2 (partner), S1 + S2 (Shardul).
-3. Then P3 + P4 and S3.
-4. S4 together.
+**P1. Video provider (`worker/providers/fal_video.py`, `FalVideo.image_to_video`).**
+- Copy the working request from `fal_submit` and `fal_wait` in `worker/scripts/video_bakeoff.py` (branch `shardul/video-engine`; standard library only):
+  - POST `https://queue.fal.run/{model}` with header `Authorization: Key {FAL_KEY}`;
+  - body: `prompt`, `image_url` (a `data:image/png;base64,...` URI), `duration` (float), `resolution` (`FAL_VIDEO_RESOLUTION`, default `768P`), `prompt_expansion_mode: "disabled"`;
+  - poll `status_url` every 5 s until `COMPLETED`, then GET `response_url` and download `video.url`.
+- Retry once on `FAL_VIDEO_FALLBACK_MODEL` if Turbo errors or takes more than 4 minutes.
+- Return `ProviderResult(data=mp4_bytes, cost_inr=USD_PER_SECOND[model][res] * duration_s * USD_TO_INR, model=<model used>, units=duration_s, provider="fal")`.
+- Remove the temporary mock fallback at the bottom of the method once it works.
+- Done when: a 3-second test clip comes back from a still at `480P` (costs $0.075), and `GET /health` shows video as `live`.
+
+**P2. Sarvam and Gemini providers** (`sarvam.py`, `gemini.py`), if not done yet. The checklist is in "Day 2" and "Day 3" below. Set `SARVAM_TTS_SPEAKER`. The video engine needs real TTS to time scenes.
+
+**P3. Prompts for AI scenes.**
+- `prompts/reel_script.md`: at most 2 `ai_shot` scenes per reel, 3 to 6 s each. `ai_prompt` describes a mood scene: never the product, no people, no text.
+- `prompts/background.md`, motion section: one gentle line per clip, for example "Slow camera push-in. Diya flames flicker softly. Everything else stays still and unchanged. No people appear."
+
+**P4. App: AI scene card** (reel plan screen).
+- Show the Nano Banana 3 still first (about ₹3; job `scene_ai_still`).
+- Two buttons:
+  - "Video banao (about ₹19, about 30 s)": queues `scene_render`;
+  - "Photo hi theek hai (free)": sets `source.ai_use_still = true`, then queues `scene_render`.
+- Show the job status while it runs. One redo, then it counts against `FREE_REDOS_PER_ITEM`.
+
+**P5. Uploads to R2** (when the Cloudflare key arrives). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in R2 mode, and app uploads with presigned URLs. Keep the local mode working.
+
+**P6 (optional). Pika test.** Add `PIKA_API_KEY` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` ($0.20). Switch only if it clearly beats Turbo.
+
+### Shardul: doing now (branch `shardul/video-engine`)
+
+- **S1.** Ask for the scene's exact clip length; trim the extra, drop the clip audio, scale to 1080x1920.
+- **S2.** Render `ai_use_still` scenes as the still with a slow zoom. Fall back to it automatically after 2 failed video calls.
+- **S3.** Job runner for `scene_ai_still`, `scene_render` and `reel_render`:
+  - reads and writes Supabase (`jobs`, `reels`, `assets`, `costs`) when `SUPABASE_URL` is set;
+  - uses a local file queue otherwise;
+  - checks the shop's monthly limit before every paid call.
+- **S4.** A real reel with the real Turbo clips from the test. Then a pull request to merge the engine into `main` (partner reviews).
+
+### How the two halves meet
+
+- **The app:**
+  - inserts a `jobs` row (`type`, `payload: {reel_id, scene_id}`, `status: queued`);
+  - watches `jobs.status` and `result`, then reads `reels.spec` and `reels.final_asset_id`.
+- **The worker:** writes the scene `render`, the asset rows, `reels.final_asset_id`, `reel_versions`, and one `costs` row per paid call.
+- **Shapes:** `docs/contracts.md` sections 1, 2 and 4. If you need a field that isn't there, ask first.
 
 ## How to work
 
