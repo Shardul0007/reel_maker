@@ -86,6 +86,17 @@ Notes for the partner from S3:
 - **The worker:** writes the scene `render`, the asset rows, `reels.final_asset_id`, `reel_versions`, and one `costs` row per paid call.
 - **Shapes:** `docs/contracts.md` sections 1, 2 and 4. If you need a field that isn't there, ask first.
 
+### Text markup for prompts (new, 18 Dec 2026, from Shardul)
+
+The reel engine now has proper display fonts (Baloo 2, Rozha One, Mukta), animated text and an offer sticker.
+For P3 (prompts), please have Gemini write scene text with this markup. Details: `docs/contracts.md` section 2.
+
+- `*word*` = the one key word to highlight, for example `इस *दिवाली* चमकिए`
+- `kicker | headline` = small label above the big line, for example `नया | *दिवाली* कलेक्शन`
+- `[[20% OFF]]` = offer sticker; only owner-confirmed offers (set `needs_owner_confirmation`)
+- Scene 1 is the hook: a question or a bold claim, at most 6 words, no shop name or logo first
+- `text_style`: `pop` (default), `karaoke` (when the voice says the words), `festive` (festival reels), `box`, `clean`
+
 ## How to work
 
 - Branches: `partner/<topic>` (for example `partner/providers`), pull requests into `main`.

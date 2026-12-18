@@ -51,7 +51,15 @@ Rules:
 - A scene's final length = `max(duration_s, audio_duration_s + 0.4)`.
 - `real_clip` uses `start_s`..`end_s` of the source video; if shorter than the final length, it slows down slightly or holds the last frame.
 - `ai_shot` never shows the product. At most 2 per reel.
-- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`. If the hash equals `render.hash` and `render.asset_id` exists, skip rendering.
+- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`, the caption look version, and whether the scene is first (the hook).
+- **Text styles** (`text_style`, added 18 Dec 2026; no field changes, only new values; partner to confirm):
+  `pop` (default look), `karaoke` (spoken-word captions, 3 words at a time), `festive`, `box`, `clean`.
+  The old names still work: `bold_center` = `pop`, `label_boxed` = `box`, `thin_minimal` = `clean`.
+- **Text markup** inside `text.content` (plain text still works, so nothing breaks):
+  - `*word*` highlights the key word in the accent colour: `इस *दिवाली* चमकिए`
+  - `kicker | headline` puts a small label above the big line: `नया | दिवाली कलेक्शन`
+  - `[[20% OFF]]` adds a round offer sticker. Only text the owner confirmed (golden rule 3).
+- The first scene is the hook: photo scenes get a quick punch-in on frame one and a short whoosh. If the hash equals `render.hash` and `render.asset_id` exists, skip rendering.
 - Scene files: 1080x1920, 30 fps, H.264 `yuv420p`, AAC 44.1 kHz stereo, `+faststart`. Identical settings so the reel joins with the concat demuxer without re-encoding. Music is mixed in at join time.
 
 ## 3. Smart edit patch
