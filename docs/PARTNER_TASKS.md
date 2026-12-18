@@ -66,6 +66,35 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - On tap: insert a `reel_render` job with `payload: {reel_id, text_style: "<id>"}`. It takes about 5 s and costs nothing (only text is redrawn). Show the new reel when the job is done.
 - Owner can still edit each scene's text as before (smart edit); the style applies to the whole reel.
 
+**P4c. App: scene Customize panel, AI edit and copy style** (new, 18 Dec 2026; the engine side is done on
+`shardul/video-engine`). The owner sees the reel scene by scene; each scene gets two buttons:
+
+1. **"Customize" (manual).** A panel with the choices in `data/customize.json`:
+   - text box for the words (with the `*key word*`, `label | headline`, `[[offer]]` markup hidden behind simple
+     buttons: "highlight word", "add small label", "add offer sticker" (offer only after the owner confirms the price));
+   - font (3), size (s/m/l plus a slider for `text.scale`), colours (12 swatches for text, key word, outline, box),
+     position (top/center/bottom) or **drag the text on the frame** (writes `text.x`, `text.y` as 0..1), tilt,
+     animation, voice line and voice language;
+   - "Reset to reel style" sets a field back to `null`.
+   - While dragging, draw a quick preview in the browser on a still of the scene (the same fonts are on Google
+     Fonts: Baloo 2, Rozha One, Mukta), then on "Done" save `reels.spec` and queue `scene_render` + `reel_render`.
+     A text-only change renders in about 2 s per scene and costs nothing.
+2. **"AI se badlo" (AI edit).** The owner types or speaks any change ("make it pink and bigger", "Tamil mein
+   karo", "move the text to the bottom", "festive look"). Your `smart_edit` already reads `DEMO_EDIT_FIELDS`, which
+   now includes every look field and `voice.language`. Please:
+   - put `EDIT_FIELD_HELP` (in `worker/models.py`) into the prompt so Gemini knows each field's values, and drop
+     the old `_ENUMS` limits for the new fields (the model validates ranges itself: `apply_patch` raises on a bad
+     colour, x/y or scale);
+   - for a language change, have Gemini rewrite `text.content` and `voice.line` in that language (native script)
+     and set `voice.language`;
+   - show the owner what will change and the cost (a voice change is about ₹0.1; an `ai_prompt` change about ₹22).
+3. **"Copy style to..."** Pick other scenes (or "all"), then queue `reel_render` with
+   `payload: {reel_id, copy_style: {from: "<scene id>", to: ["s2", "s3"]}}`. Copies the look, not the words.
+4. **Background music** (reel level): pick a track from `data/music.json` (or "upload your own": save it as an
+   asset and set `spec.music.track` to its asset id), a volume slider (`music.volume`), "lower music when talking"
+   (`music.duck`) and the start point (`music.start_s`). Changing music only remixes the final reel (scenes are
+   reused), about 1 s. "No music" is also an option for owners who add trending audio inside Instagram.
+
 **P5. Uploads to R2** (when the Cloudflare key arrives). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in R2 mode, and app uploads with presigned URLs. Keep the local mode working.
 
 **P6 (optional). Pika test.** Add `PIKA_API_KEY` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` ($0.20). Switch only if it clearly beats Turbo.

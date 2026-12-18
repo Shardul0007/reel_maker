@@ -15,7 +15,7 @@ Both people build against these. Change them only together, in the same PR as th
   "language": "hinglish",
   "format": { "width": 1080, "height": 1920, "fps": 30 },
   "voice": { "speaker": "from SARVAM_TTS_SPEAKER", "pace": 1.0 },
-  "music": { "track": "data/music/festive_01.mp3 or null", "volume": 0.18 },
+  "music": { "track": "library track id from data/music.json, an uploaded asset id, or null", "volume": 0.18, "duck": true, "start_s": 0 },
   "text_style": "bold_center",
   "version": 3,
   "scenes": [ "Scene objects, in play order" ]
@@ -38,8 +38,12 @@ Both people build against these. Change them only together, in the same PR as th
     "ai_clip_asset_id": "ai_shot: H3 Max Turbo clip made from the still",
     "ai_use_still": "ai_shot: false = video clip; true = the still with a slow zoom (free). Set by the owner ('Photo hi theek hai') or by the engine after 2 failed video calls"
   },
-  "text": { "content": "Christmas special handwork blouses", "position": "top | center | bottom", "size": "s | m | l" },
-  "voice": { "line": "Is Christmas, apne look mein thoda sparkle laaiye", "audio_asset_id": null, "audio_duration_s": null },
+  "text": {
+    "content": "Christmas special handwork blouses", "position": "top | center | bottom", "size": "s | m | l",
+    "style": null, "font": null, "scale": null, "color": null, "highlight_color": null, "outline_color": null,
+    "box_color": null, "x": null, "y": null, "angle": null, "animation": null
+  },
+  "voice": { "line": "Is Christmas, apne look mein thoda sparkle laaiye", "language": null, "audio_asset_id": null, "audio_duration_s": null },
   "duration_s": 3.5,
   "transition": "cut | fade",
   "render": { "asset_id": null, "hash": null, "status": "pending | rendering | ready | failed", "error": null }
@@ -51,7 +55,18 @@ Rules:
 - A scene's final length = `max(duration_s, audio_duration_s + 0.4)`.
 - `real_clip` uses `start_s`..`end_s` of the source video; if shorter than the final length, it slows down slightly or holds the last frame.
 - `ai_shot` never shows the product. At most 2 per reel.
-- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`, the caption look version, and whether the scene is first (the hook).
+- **Per-scene look** (added 18 Dec 2026; all optional, `null` = follow the reel's `text_style`). Written by the
+  owner's Customize panel and by the AI edit. Values: `worker/models.py` `EDIT_FIELD_HELP`; choices for the app:
+  `data/customize.json`.
+  - `style` (a style id for this scene only), `font` (`baloo`, `rozha`, `mukta`), `scale` (0.5 to 2.0, on top of `size`)
+  - `color`, `highlight_color`, `outline_color`, `box_color` (`#RRGGBB`; `box_color` set = solid box behind the text)
+  - `x`, `y` (0 to 1: the dragged centre of the text block; overrides `position`), `angle` (-30 to 30 degrees)
+  - `animation` (`pop`, `fade`, `words`, `none`)
+  - `voice.language`: Sarvam code (`hi-IN`, `en-IN`, `ta-IN`, ...); `null` = the reel's `language`. Changing it or
+    `voice.line` regenerates that scene's voice.
+- **Copy style** ("format painter"): copies every look field above (not `content`) from one scene to others:
+  `models.copy_text_style()`, or a `reel_render` job with `copy_style` (section 4).
+- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.language`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`, the caption look version, and whether the scene is first (the hook).
 - **Text styles** (`text_style`, added 18 Dec 2026; no field changes, only new values; partner to confirm):
   `pop` (default look), `karaoke` (spoken-word captions, 3 words at a time), `festive`, `box`, `clean`.
   The old names still work: `bold_center` = `pop`, `label_boxed` = `box`, `thin_minimal` = `clean`.
@@ -95,7 +110,7 @@ Allowed `field` values. Demo: `text.content`, `text.size`, `text.position`, `voi
 | `reel_plan` | `{reel_id}` (idea already linked) | `reels.spec` (scenes filled, and `text_style` with the AI's pick; if missing or unknown the worker picks one by rules: `render/styles.py`) |
 | `scene_ai_still` | `{reel_id, scene_id}` | scene `source.ai_still_asset_id` |
 | `scene_render` | `{reel_id, scene_id}` | scene `render` (creates voice, AI clip if missing) |
-| `reel_render` | `{reel_id, text_style?}` | renders scenes whose hash changed, joins, `reels.final_asset_id`. With `text_style` (owner picked another style): sets it, bumps `version`, redraws only the text (voice and AI clips reused, nothing paid, about 5 s) |
+| `reel_render` | `{reel_id, text_style?, copy_style?: {from, to[]}}` | renders scenes whose hash changed, joins, `reels.final_asset_id`. With `text_style` (owner picked another style): sets it, bumps `version`, redraws only the text (voice and AI clips reused, nothing paid, about 5 s) |
 
 Status flow: `queued → running → done | failed`. The worker sets `started_at`, `finished_at`, `error`, increments `attempts` (max 2), and writes one `costs` row per paid model call.
 
