@@ -95,6 +95,22 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
    (`music.duck`) and the start point (`music.start_s`). Changing music only remixes the final reel (scenes are
    reused), about 1 s. "No music" is also an option for owners who add trending audio inside Instagram.
 
+**P0a. Story reels: the new main reel flow** (18 Dec 2026, Shardul; engine done, tested live: 5 shots, 17 s, Rs 81)
+Shardul decided: reels are made fresh by the AI from a story, not cut from uploaded clips, and the product may be
+AI-enhanced as long as its design stays recognisable (golden rule 1 is changed in `CLAUDE.md`).
+- `render/story.py`: `plan_story(providers, shop, topic, festival, product_photo=...)` (Gemini, prompt
+  `prompts/story_mediator.md`: concept, hook / build / reveal / proof / cta, each shot with first frame, camera,
+  action, text, voice) and `story_to_spec(story, shop_id, product_asset_ids, brand=..., brand_local=...)`.
+- Each shot is an `ai_shot` with `product_mode: "staged"` (Nano Banana stages the product photo in the scene,
+  `providers/stage.py`) and `ai_motion` (camera and action for H3 Max Turbo, real motion at 24 fps).
+- In `reel_plan`: use `plan_story` + `story_to_spec` instead of the clip-based script (keep the old path for
+  owners who want only their own footage). Weekly ideas should be story concepts (problem and answer, POV,
+  before/after, making of, comparison, countdown).
+- App: show the story (concept + shots) before spending; each shot card has the first frame, "Shot badlo"
+  (edit first frame / camera / action, re-makes only that shot, about Rs 15) and the text and voice editors.
+- Cost: about Rs 16 a shot (Rs 3.4 image + Rs 11 to 14 video). Count it against the shop's monthly limit.
+- Try it: `python scripts/story_reel.py PRODUCT.png "Diwali blouse collection" --shop "..." --festival diwali`.
+
 **P0. Fix now: why reels came out flat and AI video was never used** (found 18 Dec 2026, Shardul)
 1. **`.env`: `FAL_VIDEO_MODEL` pointed to Hailuo 2.3 Fast.** Hailuo only takes 6 or 10 s, so every scene video
    failed and fell back to MiniMax H3 (minimum 5 s, about ₹28 a clip). Set
