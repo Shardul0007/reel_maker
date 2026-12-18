@@ -136,7 +136,11 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
     if src.ai_use_still:
         return None
     if not src.ai_clip_asset_id:
-        prompt = (STORY_MOTION.format(motion=src.ai_motion.rstrip(". ")) if src.ai_motion
+        motion = (src.ai_motion or "").rstrip(". ")
+        if src.lip_sync and motion:
+            motion += (". She talks to the camera: steady, nearly static camera, chest-up, face clearly visible and well "
+                       "lit, mouth unobstructed, hands below the chin")
+        prompt = (STORY_MOTION.format(motion=motion) if src.ai_motion
                   else MOTION_PROMPT.format(prompt=src.ai_prompt.rstrip(". ")))
         errors = []
         for _ in range(VIDEO_TRIES):
@@ -155,6 +159,26 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
             scene.render.error = "video failed, showing the still instead: " + " | ".join(errors)
             return None
     return asset_path(spec.shop_id, src.ai_clip_asset_id)
+
+
+def _ensure_lip_sync(scene: Scene, spec: ReelSpec, providers: Providers, clip: Path, voice: Optional[Path],
+                     costs: list[ProviderResult]) -> Path:
+    """The clip with the character's mouth synced to the voice, or the plain clip if not wanted or it failed."""
+    from . import lipsync
+    src = scene.source
+    if not (src.lip_sync and voice and src.ai_clip_asset_id and lipsync.available(providers)):
+        return clip
+    key = f"{src.ai_clip_asset_id}:{scene.voice.audio_asset_id}"
+    if src.ai_synced_clip_asset_id and src.ai_synced_from == key:
+        return asset_path(spec.shop_id, src.ai_synced_clip_asset_id)
+    try:
+        r = lipsync.lip_sync(clip, voice)
+    except Exception as exc:   # keep the shot with the plain clip
+        scene.render.error = "lip sync failed, plain clip used: " + str(exc)[:300]
+        return clip
+    costs.append(r)
+    src.ai_synced_clip_asset_id, src.ai_synced_from = save_generated(spec.shop_id, r.data, "mp4"), key
+    return asset_path(spec.shop_id, src.ai_synced_clip_asset_id)
 
 
 SHOT_PUNCH, SHOT_PUNCH_S, SHOT_DRIFT = 0.14, 0.28, 0.05
@@ -217,6 +241,8 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
 
         # --- visual input (input 0) ---
         clip = _ensure_ai_clip(scene, spec, providers, costs) if scene.type == "ai_shot" else None
+        if clip is not None:
+            clip = _ensure_lip_sync(scene, spec, providers, clip, voice_path, costs)
         tone = ""
         hook = bool(spec.scenes) and spec.scenes[0].id == scene.id
         if scene.type == "photo_zoom" or (scene.type == "ai_shot" and clip is None):
@@ -278,9 +304,11 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             if text and style == "poster" and not spoken:     # layered ad design (render/poster.py)
                 ass = tmpdir / "text.ass"
                 ends = bool(spec.scenes) and scene.id in (spec.scenes[0].id, spec.scenes[-1].id)
+                talking = scene.source.lip_sync   # her face stays clear: the text goes to the lower third
                 ass.write_text(poster_ass(text, w, h, duration, brand=spec.brand_name if ends else None,
                                           brand_local=spec.brand_local if ends else None,
-                                          scale=float(scene.text.scale or 1.0), dim_top=0.42), encoding="utf-8")
+                                          scale=float(scene.text.scale or 1.0) * (0.85 if talking else 1.0),
+                                          top=0.64 if talking else 0.075, dim_top=0.42), encoding="utf-8")
                 graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
             elif text or spoken:
                 ass = tmpdir / "text.ass"

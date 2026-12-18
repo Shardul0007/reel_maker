@@ -31,6 +31,9 @@ class SceneSource(BaseModel):
     # changed 18 Dec 2026), then the video model animates it. "overlay": the cut-out is laid over the AI video.
     product_mode: Literal["overlay", "staged"] = "overlay"
     with_character: bool = False      # the shop's character (spec.character) appears in this shot
+    lip_sync: bool = False            # the character speaks this shot's voice line on screen (render/lipsync.py)
+    ai_synced_clip_asset_id: Optional[str] = None   # the AI clip with the mouth synced to the voice
+    ai_synced_from: Optional[str] = None            # "<clip id>:<voice id>" it was made from; stale if they change
     ai_motion: Optional[str] = None   # the shot's camera and action for the video model (story shots); None = gentle
 
 
@@ -160,12 +163,13 @@ DEMO_EDIT_FIELDS = {
     "text.box_color", "text.x", "text.y", "text.angle", "text.animation", "voice.language",
     # AI scene with the real product on top
     "source.product_asset_id", "source.product_motion", "source.product_scale",
-    "voice.style",
+    "voice.style", "source.lip_sync",
 }
 EDIT_FIELDS = DEMO_EDIT_FIELDS
 
 # What each editable field takes: for the AI edit prompt and the app's customize panel.
 EDIT_FIELD_HELP = {
+    "source.lip_sync": "true when the shop's character says this line on screen (mouth moves with the voice)",
     "voice.style": "how the line is spoken: e.g. excited, warm and smiling, whispering a secret, dramatic",
     "source.product_asset_id": "AI scene: the owner's product photo to show on top of the AI video (original pixels)",
     "source.product_motion": "float, rise or still: how the product moves over the AI video",

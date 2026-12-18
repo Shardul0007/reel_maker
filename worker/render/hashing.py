@@ -17,6 +17,7 @@ def scene_hash(scene: Scene, spec: ReelSpec) -> str:
         "voice_audio": scene.voice.audio_asset_id,
         "voice_language": scene.voice.language,
         "voice_style": scene.voice.style,
+        "lip_sync": scene.source.lip_sync,
         "duration_s": scene.duration_s,
         "transition": scene.transition,
         "format": spec.format.model_dump(),

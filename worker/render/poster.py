@@ -104,9 +104,14 @@ def poster_ass(text: str, width: int, height: int, duration: float, brand: Optio
         return (f"\\alpha&HFF&\\fscx40\\fscy40\\t({delay},{delay + 1},\\alpha&H00&)"
                 f"\\t({delay},{delay + 150},\\fscx110\\fscy110)\\t({delay + 150},{delay + 250},\\fscx100\\fscy100)")
 
-    # 1. warm darkening behind the text: one soft-edged block
-    ev.append(f"Dialogue: 0,{ts(0)},{end},Draw,,0,0,0,,{{\\pos(0,{-H * 0.1:.0f})\\1c&H0A0A3A&\\1a&H50&\\bord0\\shad0"
-              f"\\blur{H * 0.05:.0f}\\p1}}m 0 0 l {W} 0 l {W} {H * (dim_top + 0.02):.0f} l 0 {H * (dim_top - 0.06):.0f}{{\\p0}}")
+    # 1. warm darkening behind the text: one soft-edged block (from the top, or up from the bottom for low text)
+    if top < 0.5:
+        ev.append(f"Dialogue: 0,{ts(0)},{end},Draw,,0,0,0,,{{\\pos(0,{-H * 0.1:.0f})\\1c&H0A0A3A&\\1a&H50&\\bord0\\shad0"
+                  f"\\blur{H * 0.05:.0f}\\p1}}m 0 0 l {W} 0 l {W} {H * (dim_top + 0.02):.0f} l 0 {H * (dim_top - 0.06):.0f}{{\\p0}}")
+    else:
+        ev.append(f"Dialogue: 0,{ts(0)},{end},Draw,,0,0,0,,{{\\pos(0,0)\\1c&H0A0A3A&\\1a&H50&\\bord0\\shad0"
+                  f"\\blur{H * 0.05:.0f}\\p1}}m 0 {H * (top - 0.05):.0f} l {W} {H * (top - 0.08):.0f} l {W} {H * 1.1:.0f} "
+                  f"l 0 {H * 1.1:.0f}{{\\p0}}")
 
     y = H * top
     # 2. brand tab hanging from the top edge

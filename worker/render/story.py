@@ -34,6 +34,7 @@ SHOT_SCHEMA = {
         "seconds": {"type": "number"},
         "product": {"type": "boolean"},
         "character": {"type": "boolean"},
+        "speaker": {"type": "string", "enum": ["character", "narrator", "other"]},
     },
     "required": ["role", "first_frame", "camera", "action", "text", "voice", "voice_style", "seconds", "product",
                  "character"],
@@ -51,6 +52,8 @@ STORY_SCHEMA = {
 }
 
 # The image model drifts to Western shops and people unless told; the shops are in Delhi.
+SPEAKING = (". Chest-up medium close-up of her facing the camera and talking, face fully visible in the upper half "
+            "of the frame, nothing covering her mouth; keep the lower third of the frame simple")
 INDIA = ". Set in Delhi, India: an Indian shop or home, any people are Indian."
 
 FALLBACK = {   # mock mode and a safety net if the mediator returns nothing usable
@@ -66,7 +69,7 @@ FALLBACK = {   # mock mode and a safety net if the mediator returns nothing usab
         {"role": "build", "product": True, "seconds": 3.5,
          "first_frame": "the blouse on a dress form in a softly lit boutique, silk sarees stacked behind, marigold garlands",
          "camera": "slow orbit around the dress form", "action": "fairy lights twinkle and a silk dupatta drifts past",
-         "text": "Phir mila | *Ye* Blouse", "voice": "[gasps] Arre! Ye dekho!", "voice_style": "surprised and delighted", "character": True},
+         "text": "Phir mila | *Ye* Blouse", "voice": "[gasps] Arre! Ye dekho!", "voice_style": "surprised and delighted", "character": True, "speaker": "character"},
         {"role": "reveal", "product": True, "seconds": 3.5,
          "first_frame": "extreme close-up of the blouse's gold zari embroidery, shallow depth of field, warm light",
          "camera": "macro slide across the embroidery", "action": "light glints across the gold threads",
@@ -78,7 +81,7 @@ FALLBACK = {   # mock mode and a safety net if the mediator returns nothing usab
         {"role": "cta", "product": True, "seconds": 3,
          "first_frame": "the blouse displayed at the boutique counter with diyas and marigolds, the shop's warm interior behind",
          "camera": "gentle push-in", "action": "diya flames flicker, petals fall softly",
-         "text": "Paschim Vihar | Aaj Hi *Aaiye* | Naap dijiye, 7 din mein ready", "voice": "[warmly] Paschim Vihar aaiye... aaj hi!", "voice_style": "warm, smiling, inviting", "character": True},
+         "text": "Paschim Vihar | Aaj Hi *Aaiye* | Naap dijiye, 7 din mein ready", "voice": "[warmly] Paschim Vihar aaiye... aaj hi!", "voice_style": "warm, smiling, inviting", "character": True, "speaker": "character"},
     ],
 }
 
@@ -115,6 +118,9 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
                "ai_motion": f"{shot.get('camera', '').strip()}; {shot.get('action', '').strip()}".strip("; ")}
         if character and shot.get("character"):
             src["with_character"] = True
+            src["lip_sync"] = shot.get("speaker") == "character" and bool(shot.get("voice")) and voice
+            if src["lip_sync"]:   # framing that lip sync needs (and the text sits in the lower third)
+                src["ai_prompt"] = src["ai_prompt"].rstrip(". ") + SPEAKING
         if product:
             src.update(product_asset_id=product_asset_ids[k % len(product_asset_ids)], product_mode="staged")
             k += 1

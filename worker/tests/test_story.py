@@ -63,3 +63,15 @@ def test_mock_character_runs_without_keys(tmp_path, monkeypatch):
     p = Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
     char, costs = make_character(p, "s", {"name": "Gupta Boutique", "category": "boutique"})
     assert char["name"] and storage.asset_path("s", char["image_asset_id"]).exists()
+
+
+def test_lip_sync_only_for_character_lines_and_never_in_mock_mode(tmp_path, monkeypatch):
+    from render.story import FALLBACK, story_to_spec
+    spec = story_to_spec(FALLBACK, "s", ["p1"], character={"name": "M", "description": "x", "image_asset_id": "c"})
+    assert [s.id for s in spec.scenes if s.source.lip_sync] == ["s2", "s5"]
+    assert not any(s.source.lip_sync for s in story_to_spec(FALLBACK, "s", ["p1"]).scenes)   # no character
+    from providers import Providers
+    from providers.mock import MockImage, MockSTT, MockText, MockTTS, MockVideo
+    from render import lipsync
+    p = Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
+    assert not lipsync.available(p)
