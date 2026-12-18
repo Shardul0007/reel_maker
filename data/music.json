@@ -1,4 +1,12 @@
 {
-  "_about": "Background music the owner can pick for a reel (reels.spec.music.track = a track id here). Files go in data/music/. Only tracks we are allowed to use commercially, without attribution, on a business account. A track listed here but missing from data/music/ is hidden. The owner can also upload their own track (music.track = its asset id), or pick none and add trending audio inside Instagram.",
+  "_about": "Background music that can be mixed INTO reels: only tracks whose licence allows commercial use on a business account without attribution (or with attribution we add to the caption). Files in data/music/. Add tracks with worker/scripts/add_music.py, which fills duration and loudness. A track listed here but missing from data/music/ is hidden. Copyrighted songs are never mixed in: the AI suggests them as music.instagram_audio for the owner to add inside Instagram, which licenses them there.",
+  "moods": {
+    "festive": "dhol, shehnai, bright and celebratory: Diwali, weddings, Karwa Chauth",
+    "upbeat": "energetic pop or electronic beat: offers, new arrivals, POV walk-ins",
+    "calm": "soft piano or strings: jewellery, premium boutiques, salons",
+    "romantic": "gentle Indian melody: bridal, couples, gifts",
+    "devotional": "soft bells, flute, tanpura: puja, temple-related products, sweets for festivals",
+    "lofi": "slow lo-fi beat: aesthetic and 'japanese-text' style reels, cafes"
+  },
   "tracks": []
 }
