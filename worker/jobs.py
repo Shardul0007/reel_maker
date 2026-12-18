@@ -305,8 +305,18 @@ HANDLERS: dict[str, Callable[[dict, object, object], dict]] = {
     "scene_ai_still": handle_scene_ai_still,
     "scene_render": handle_scene_render,
     "reel_render": handle_reel_render,
-    # partner: "shop_memory", "ideas_generate", "post_generate", "reel_plan"
+    # partner: "shop_memory", "ideas_generate", "post_generate", "reel_plan" -> worker/ai_jobs.py
 }
+
+# The partner's handlers live in worker/ai_jobs.py (their file) as a dict HANDLERS with the same
+# signature: handler(job, store, providers) -> result dict. Picked up here when the file exists.
+try:
+    import ai_jobs  # noqa: E402
+
+    HANDLERS.update(ai_jobs.HANDLERS)
+except ModuleNotFoundError as exc:
+    if exc.name != "ai_jobs":
+        raise
 
 
 # ----------------------------------------------------------------------------- loop
