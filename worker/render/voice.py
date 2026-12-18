@@ -5,9 +5,10 @@ A voice line can carry inline emotion tags and a delivery style, written by the 
     style = "tired and frustrated, a little dramatic"
 
 Engines (VOICE_ENGINE in .env; tested 18 Dec 2026, every engine read the Hinglish word for word):
+- gemini: Gemini 3.8 Flash TTS on fal, voice Kore. Tags are folded into a style instruction. $0.045 per 1,000
+  characters (about Rs 1 a reel). Default when a fal key is set (chosen 18 Dec 2026: as good, and cheaper).
 - elevenlabs: ElevenLabs Eleven v4 on fal. Reads the [tags] where they are (sighs, excited, whispers, laughs).
-  $0.08 per 1,000 characters (a whole reel's lines cost about Rs 2). Default when a fal key is set.
-- gemini: Gemini 3.8 Flash TTS on fal, voice Kore. Tags are folded into a style instruction. $0.045 per 1,000.
+  $0.08 per 1,000 characters (about Rs 2 a reel).
   (Voice Leda added words that weren't in the script, which breaks captions, so it isn't used.)
 - sarvam: Bulbul v4 (the partner's provider). Tags are removed; flatter delivery. Also the fallback.
 Tags never reach the captions: spoken_text() strips them.
@@ -45,7 +46,7 @@ def engine() -> str:
         return choice
     if choice == "sarvam" or not has_key("FAL_KEY"):
         return "sarvam"
-    return "elevenlabs"
+    return "gemini"
 
 
 def _to_wav(audio: bytes) -> bytes:
