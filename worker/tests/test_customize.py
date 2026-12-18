@@ -82,3 +82,12 @@ def test_copy_style_job(tmp_path, monkeypatch):
     assert job["status"] == "done", job.get("error")
     saved = ReelSpec.model_validate(store.select("reels", id="r")[0]["spec"])
     assert saved.scene("s3").text.font == "rozha" and saved.scene("s2").text.font is None
+
+
+def test_every_indian_script_has_its_baloo_font():
+    from render.captions import script_font
+    samples = {"এই": "Baloo Da 2", "ਇਸ": "Baloo Paaji 2", "આ": "Baloo Bhai 2", "ଏହି": "Baloo Bhaina 2",
+               "இந்த": "Baloo Thambi 2", "ఈ": "Baloo Tammudu 2", "ಈ": "Baloo Tamma 2", "ഈ": "Baloo Chettan 2"}
+    for text, family in samples.items():
+        assert (script_font(text) or "").startswith(family), text
+    assert script_font("इस दिवाली") is None          # Devanagari and Latin use Baloo 2 itself
