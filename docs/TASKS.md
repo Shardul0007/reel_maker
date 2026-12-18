@@ -31,6 +31,14 @@ Everything that talks to outside services, plus the screens.
 ## Progress
 
 - 17 Dec 2026 (Shardul): video engine works in mock mode on branch `shardul/video-engine`: text overlays with Hindi, scene render (photo zoom/pan, real clip, AI shot), voice-fit timing, join with music ducking, single-scene re-render with cache, posts with the original product pasted back. Demo: `worker/scripts/demo_render.py`. Left for Shardul: job runner on Supabase, cost rows, testing with real Sarvam/Nano Banana 3/Hailuo output and real shop footage.
+- 18 Dec 2026 (Shardul):
+  - video model test done: H3 Max Turbo picked (`docs/video-model-test.md`);
+  - AI clips are asked for at the scene's exact length and trimmed; the clip's own audio is never used;
+  - `ai_use_still` renders the still with a slow zoom, and the engine falls back to it after 2 failed video calls;
+  - the job runner (`worker/jobs.py`) runs `scene_ai_still`, `scene_render` and `reel_render` on Supabase or a local store, with a monthly-limit check and a `costs` row per paid call;
+  - a reel with the real Turbo clip renders through the runner (`scripts/demo_real_clips.py`);
+  - 13 tests pass.
+  Left: real Sarvam voice in a reel (needs partner's P2), live Supabase run (URL and keys missing from `.env`), then the pull request to `main`.
 
 ## Seven days
 

@@ -73,7 +73,7 @@ class MockImage(ImageAI):
 
 
 class MockVideo(VideoAI):
-    def image_to_video(self, image, prompt, duration_s=6) -> ProviderResult:
+    def image_to_video(self, image, prompt, duration_s=5.0) -> ProviderResult:
         from render.ffmpeg import ffmpeg_bin  # FFmpeg on PATH or from imageio-ffmpeg
 
         with tempfile.TemporaryDirectory() as tmp:

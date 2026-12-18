@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
+from budget import BudgetExceeded
 from models import ReelSpec, Scene
 from providers import ProviderResult, Providers
 from storage import asset_path, save_generated
@@ -19,8 +20,11 @@ from .hashing import scene_hash
 from .text_overlay import render_text_png
 
 ZOOM = 0.12  # how far photo scenes zoom or pan
-HAILUO_MOTION = ("Slow cinematic camera push-in, subtle natural motion. No new objects appear. "
-                 "No text. {prompt}")
+# Gentle motion only (docs/video-model-test.md): fine detail is redrawn when the camera moves a lot.
+MOTION_PROMPT = ("{prompt}. Slow gentle camera push-in, subtle natural motion. Everything else stays still "
+                 "and unchanged. No new objects appear. No people. No text.")
+CLIP_MIN_S, CLIP_MAX_S = 2.0, 15.0  # what H3 Max Turbo accepts
+VIDEO_TRIES = 2                     # then the scene falls back to the still with a slow zoom
 
 
 def _cover(w: int, h: int) -> str:
@@ -58,7 +62,12 @@ def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: lis
     return path
 
 
-def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Path:
+def clip_seconds(scene: Scene) -> float:
+    """Length to ask the video model for: the scene's own length, within what the model accepts."""
+    return round(min(max(scene.final_duration(), CLIP_MIN_S), CLIP_MAX_S), 1)
+
+
+def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Path:
     src = scene.source
     if not src.ai_prompt:
         raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
@@ -67,12 +76,34 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers, costs: l
         costs.append(r)
         src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
         src.ai_clip_asset_id = None
+    return asset_path(spec.shop_id, src.ai_still_asset_id)
+
+
+def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
+                    costs: list[ProviderResult]) -> Optional[Path]:
+    """Path to the AI clip, or None when the scene shows the still instead (owner's choice or video failed)."""
+    src = scene.source
+    still = _ensure_ai_still(scene, spec, providers, costs)
+    if src.ai_use_still:
+        return None
     if not src.ai_clip_asset_id:
-        still = asset_path(spec.shop_id, src.ai_still_asset_id).read_bytes()
-        seconds = 10 if scene.final_duration() > 6 else 6
-        r = providers.video.image_to_video(still, HAILUO_MOTION.format(prompt=src.ai_prompt), duration_s=seconds)
-        costs.append(r)
-        src.ai_clip_asset_id = save_generated(spec.shop_id, r.data, "mp4")
+        prompt = MOTION_PROMPT.format(prompt=src.ai_prompt.rstrip(". "))
+        errors = []
+        for _ in range(VIDEO_TRIES):
+            try:
+                r = providers.video.image_to_video(still.read_bytes(), prompt, duration_s=clip_seconds(scene))
+            except BudgetExceeded:
+                raise  # out of money is not a failed video: stop the job
+            except Exception as exc:  # provider down, timeout, moderation: try again, then use the still
+                errors.append(str(exc)[:300])
+                continue
+            costs.append(r)
+            src.ai_clip_asset_id = save_generated(spec.shop_id, r.data, "mp4")
+            break
+        else:
+            src.ai_use_still = True
+            scene.render.error = "video failed, showing the still instead: " + " | ".join(errors)
+            return None
     return asset_path(spec.shop_id, src.ai_clip_asset_id)
 
 
@@ -89,10 +120,14 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
         frames = round(duration * fps)
 
         # --- visual input (input 0) ---
-        if scene.type == "photo_zoom":
-            if not scene.source.asset_id:
+        clip = _ensure_ai_clip(scene, spec, providers, costs) if scene.type == "ai_shot" else None
+        if scene.type == "photo_zoom" or (scene.type == "ai_shot" and clip is None):
+            if scene.type == "ai_shot":  # the still with a slow zoom (free)
+                src = asset_path(spec.shop_id, scene.source.ai_still_asset_id)
+            elif not scene.source.asset_id:
                 raise ValueError(f"scene {scene.id}: photo_zoom needs source.asset_id")
-            src = asset_path(spec.shop_id, scene.source.asset_id)
+            else:
+                src = asset_path(spec.shop_id, scene.source.asset_id)
             inputs = ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(src)]
             vchain = _zoompan(scene.source.zoom, w, h, fps, frames)
         else:
@@ -102,8 +137,8 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
                 src = asset_path(spec.shop_id, scene.source.asset_id)
                 start = scene.source.start_s or 0.0
                 length = (scene.source.end_s - start) if scene.source.end_s else duration
-            else:  # ai_shot
-                src = _ensure_ai_clip(scene, spec, providers, costs)
+            else:  # ai_shot video: trimmed to the scene, its own audio is never mapped
+                src = clip
                 start, length = 0.0, duration
             inputs = ["-ss", f"{start:.3f}", "-t", f"{min(length, duration):.3f}", "-i", str(src)]
             # If the clip is shorter than the scene, hold its last frame.
@@ -144,7 +179,8 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
 
         scene.render.hash = scene_hash(scene, spec)
         scene.render.status = "ready"
-        scene.render.error = None
+        if not (scene.type == "ai_shot" and scene.source.ai_use_still and scene.render.error):
+            scene.render.error = None  # keep the note that the video failed and the still was used
     except Exception as exc:
         scene.render.status = "failed"
         scene.render.error = str(exc)[-2000:]
