@@ -66,4 +66,4 @@ Login, worker on Cloud Run, Instagram connection (pilot shops added as testers o
 
 ## Video work split (18 Dec 2026)
 
-Video model picked by test: H3 Max Turbo on fal (`docs/video-model-test.md`). Remaining tasks for both of us (P1 to P5 for partner, S1 to S4 for Shardul) are in `docs/PARTNER_TASKS.md`, section "Video work split".
+Video model picked by test: H3 Max Turbo on fal (`docs/video-model-test.md`). Remaining tasks for both of us (P1 to P6 for partner, S1 to S4 for Shardul) are in `docs/PARTNER_TASKS.md`, section "Current work split".

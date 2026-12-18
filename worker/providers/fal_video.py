@@ -28,7 +28,7 @@ class FalVideo(VideoAI):
         self.fallback = FAL_VIDEO_FALLBACK_MODEL
         self.resolution = FAL_VIDEO_RESOLUTION
 
-    def image_to_video(self, image, prompt, duration_s=5) -> ProviderResult:
+    def image_to_video(self, image, prompt, duration_s=5.0) -> ProviderResult:
         # TODO(partner):
         #   1. POST https://queue.fal.run/{self.model}  header "Authorization: Key {FAL_KEY}"
         #      body {"prompt": prompt, "image_url": "data:image/png;base64,...", "duration": duration_s,

@@ -38,8 +38,12 @@ class ImageAI(ABC):
 
 class VideoAI(ABC):
     @abstractmethod
-    def image_to_video(self, image: bytes, prompt: str, duration_s: int = 6) -> ProviderResult:
-        """Return ProviderResult(data=MP4 bytes). Input is a 9:16 still without the product."""
+    def image_to_video(self, image: bytes, prompt: str, duration_s: float = 5.0) -> ProviderResult:
+        """Return ProviderResult(data=MP4 bytes). Input is a 9:16 still without the product.
+
+        duration_s: the scene's own length in seconds (2 to 15, decimals allowed). The clip may run a
+        little longer; the engine trims it and drops the clip's own audio.
+        """
 
 
 class SpeechToText(ABC):

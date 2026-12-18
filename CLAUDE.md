@@ -3,7 +3,7 @@
 Read this first. It is the context for anyone (or any Claude) working in this repo.
 
 > **Partner (APIs, AI and the app)? Your task list is [`docs/PARTNER_TASKS.md`](docs/PARTNER_TASKS.md). Start there.**
-> **Video model decided 18 Dec 2026: H3 Max Turbo on fal.** Remaining video work and who does what: "Video work split" in `docs/PARTNER_TASKS.md`.
+> **Video model decided 18 Dec 2026: H3 Max Turbo on fal.** Remaining video work and who does what: "Current work split" in `docs/PARTNER_TASKS.md`.
 > Shardul's video engine is on branch `shardul/video-engine` (not merged yet); don't edit `worker/render/` or `worker/jobs.py`.
 
 ## What we are building

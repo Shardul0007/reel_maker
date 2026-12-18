@@ -20,6 +20,7 @@ class SceneSource(BaseModel):
     ai_prompt: Optional[str] = None
     ai_still_asset_id: Optional[str] = None
     ai_clip_asset_id: Optional[str] = None
+    ai_use_still: bool = False  # ai_shot: show the still with a slow zoom instead of paying for video
 
 
 class SceneText(BaseModel):
@@ -99,7 +100,7 @@ class ReelSpec(BaseModel):
 
 DEMO_EDIT_FIELDS = {
     "text.content", "text.size", "text.position",
-    "voice.line", "duration_s", "source.ai_prompt",
+    "voice.line", "duration_s", "source.ai_prompt", "source.ai_use_still",
 }
 
 
