@@ -31,7 +31,9 @@ FREE_REDOS_PER_ITEM = int(env("FREE_REDOS_PER_ITEM", "3"))
 
 GEMINI_TEXT_MODEL = env("GEMINI_TEXT_MODEL", "gemini-3.1-flash-lite")
 GEMINI_IMAGE_MODEL = env("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3")
-FAL_VIDEO_MODEL = env("FAL_VIDEO_MODEL", "fal-ai/minimax/hailuo-2.3-fast/standard/image-to-video")
+FAL_VIDEO_MODEL = env("FAL_VIDEO_MODEL", "minimax/h3-max-turbo/image-to-video")
+FAL_VIDEO_FALLBACK_MODEL = env("FAL_VIDEO_FALLBACK_MODEL", "minimax/h3/image-to-video")
+FAL_VIDEO_RESOLUTION = env("FAL_VIDEO_RESOLUTION", "768P")
 SARVAM_LANGUAGE = env("SARVAM_LANGUAGE", "hi-IN")
 
 # Reel output format (see docs/contracts.md section 2)

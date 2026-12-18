@@ -8,7 +8,7 @@ Prices checked 15 to 17 Dec 2026. ₹92 per US dollar. Google bills in India may
 | --- | --- | --- | --- |
 | Shop memory, ideas, captions, summaries, smart edit | Gemini 3.1 Flash-Lite, `gemini-3.1-flash-lite` | Free tier; paid $0.25 in / $1.50 out per million tokens | Use Gemini Flash if it misreads videos |
 | Post backgrounds, AI-scene stills | Nano Banana 3, `gemini-nano-banana-3` | $0.034 per 1K image (about ₹3.1); $0.050 at 2K; batch half price | Paid only, no free tier. Released 8 Dec 2026 |
-| AI video shots | Hailuo 2.3 Fast, standard 768p, image-to-video on fal: `fal-ai/minimax/hailuo-2.3-fast/standard/image-to-video` | $0.19 per 6 s (about ₹18), $0.32 per 10 s | Only scenes without the product |
+| AI video shots | H3 Max Turbo, 768p, image-to-video on fal: `minimax/h3-max-turbo/image-to-video` (fallback `minimax/h3/image-to-video`) | $0.04 per second at 768p (about ₹19 per 5 s), $0.025 at 480p; fallback $0.06 | Only scenes without the product. Picked by test on 18 Dec 2026 (`docs/video-model-test.md`); Hailuo 2.3 Fast dropped |
 | Voice notes to text | Sarvam Saaras | ₹0.49 per minute | Hindi, Hinglish |
 | Voiceover, read-back | Sarvam Bulbul v4 | ₹2 per 1,000 characters | Stock voice; cloning needs recorded consent |
 | Product cut-out | BiRefNet via `rembg` | Free, runs on the worker | |
@@ -38,7 +38,7 @@ Prices checked 15 to 17 Dec 2026. ₹92 per US dollar. Google bills in India may
 | Account | Add | What it buys |
 | --- | --- | --- |
 | Google AI Studio (billing on the project) | ₹500 | About 130 to 150 Nano Banana 3 images |
-| fal.ai | $10 (about ₹920) | About 50 Hailuo clips of 6 s |
+| fal.ai | $10 (about ₹920) | About 45 H3 Max Turbo clips of 5 s at 768p ($1 already spent on the model test) |
 | Sarvam | ₹200 | Hundreds of voiceovers and voice notes |
 | Supabase, Cloudflare R2, Cloud Run | ₹0 | Free tiers |
 | **Total** | **About ₹1,600** | Building, testing and demo reels |

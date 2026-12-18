@@ -22,7 +22,7 @@ Mood: {{festival_or_mood}}. Warm, cinematic light, gentle depth of field, room f
 No people's faces, no text, no logos, no clothing or jewellery products.
 ```
 
-## Hailuo motion prompt (image to video, 6 s)
+## Video motion prompt (H3 Max Turbo, image to video, scene length)
 
 ```
 Slow cinematic camera push-in, subtle natural motion ({{motion_hint}}: flickering diyas, drifting smoke, twinkling lights). No new objects appear. No text.

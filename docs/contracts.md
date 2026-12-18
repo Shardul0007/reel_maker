@@ -35,7 +35,7 @@ Both people build against these. Change them only together, in the same PR as th
     "zoom": "in | out | pan_left | pan_right",
     "ai_prompt": "ai_shot only: what the scene shows, never the product",
     "ai_still_asset_id": "ai_shot: Nano Banana 3 still, 9:16",
-    "ai_clip_asset_id": "ai_shot: Hailuo clip made from the still"
+    "ai_clip_asset_id": "ai_shot: H3 Max Turbo clip made from the still"
   },
   "text": { "content": "Christmas special handwork blouses", "position": "top | center | bottom", "size": "s | m | l" },
   "voice": { "line": "Is Christmas, apne look mein thoda sparkle laaiye", "audio_asset_id": null, "audio_duration_s": null },

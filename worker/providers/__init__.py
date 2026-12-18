@@ -30,8 +30,8 @@ def get_providers() -> Providers:
         text, image = MockText(), MockImage()
 
     if has_key("FAL_KEY"):
-        from .fal_video import HailuoVideo
-        video = HailuoVideo()
+        from .fal_video import FalVideo
+        video = FalVideo()
     else:
         video = MockVideo()
 

@@ -14,14 +14,14 @@ Decided 17 Dec 2026. The demo does one job well: a shop owner gives photos, vide
    │                                  ▲
    ▼  HTTP (quick AI calls)           │
  Worker (Python, FastAPI + job loop) ─┘   runs on a laptop for the demo, Cloud Run later
-   ├─ providers/  Gemini text · Nano Banana 3 · Hailuo (fal) · Sarvam STT/TTS · mocks
+   ├─ providers/  Gemini text · Nano Banana 3 · H3 Max Turbo (fal) · Sarvam STT/TTS · mocks
    ├─ ai/         shop memory · voice summary · ideas mediator · caption · reel script · smart edit
    ├─ render/     cut-out · composite · text overlays · scene render · reel join
    └─ jobs.py     polls the jobs table, runs slow jobs, logs costs
 ```
 
 - **Quick calls** (under ~10 s: voice-note summary, smart edit, caption) go from a Next.js server route to the worker over HTTP with a shared secret.
-- **Slow work** (shop memory from videos, posts, AI stills, Hailuo clips, renders) is a row in `jobs`. The worker polls every 2 s, runs it, writes the result to the right table, and the app polls the row (or uses Supabase Realtime) to show progress.
+- **Slow work** (shop memory from videos, posts, AI stills, AI video clips, renders) is a row in `jobs`. The worker polls every 2 s, runs it, writes the result to the right table, and the app polls the row (or uses Supabase Realtime) to show progress.
 - All model calls happen in the worker. That keeps every API key and every cost log in one place.
 
 ## Reels are lists of scenes
