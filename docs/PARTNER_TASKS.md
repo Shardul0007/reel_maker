@@ -63,15 +63,20 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 
 **P6 (optional). Pika test.** Add `PIKA_API_KEY` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` ($0.20). Switch only if it clearly beats Turbo.
 
-### Shardul: doing now (branch `shardul/video-engine`)
+### Shardul (branch `shardul/video-engine`; S1 to S3 done 18 Dec 2026)
 
-- **S1.** Ask for the scene's exact clip length; trim the extra, drop the clip audio, scale to 1080x1920.
-- **S2.** Render `ai_use_still` scenes as the still with a slow zoom. Fall back to it automatically after 2 failed video calls.
-- **S3.** Job runner for `scene_ai_still`, `scene_render` and `reel_render`:
+- [x] **S1.** Ask for the scene's exact clip length; trim the extra, drop the clip audio, scale to 1080x1920.
+- [x] **S2.** Render `ai_use_still` scenes as the still with a slow zoom. Fall back to it automatically after 2 failed video calls.
+- [x] **S3.** Job runner for `scene_ai_still`, `scene_render` and `reel_render`:
   - reads and writes Supabase (`jobs`, `reels`, `assets`, `costs`) when `SUPABASE_URL` is set;
   - uses a local file queue otherwise;
   - checks the shop's monthly limit before every paid call.
-- **S4.** A real reel with the real Turbo clips from the test. Then a pull request to merge the engine into `main` (partner reviews).
+- [ ] **S4.** A real reel with the real Turbo clips: renders (`scripts/demo_real_clips.py`). Still to do: a run with real Sarvam voice (after P2) and a live Supabase run (after the keys are in `.env`). Then a pull request to merge the engine into `main` (partner reviews).
+
+Notes for the partner from S3:
+- **How to run:** `python jobs.py --once` empties the queue and stops; `python jobs.py` keeps polling.
+- **Unwritten providers:** a live provider that still raises `NotImplementedError` falls back to its mock. So your providers can land one at a time.
+- **Budget errors:** a job that fails with `error` starting `budget:` means the shop hit its monthly limit. Show the owner a message; don't retry.
 
 ### How the two halves meet
 
