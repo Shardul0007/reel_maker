@@ -92,7 +92,7 @@ def _cache(audio_id: str) -> Path:
 
 
 def word_timings(words: list[str], audio: Path, audio_id: str, providers: Providers,
-                 costs: list[ProviderResult]) -> list[tuple[float, float]]:
+                 costs: list[ProviderResult], language: str = "hi-IN") -> list[tuple[float, float]]:
     """Start and end of each shown word in the voice audio."""
     cache = _cache(audio_id)
     timed = None
@@ -100,7 +100,7 @@ def word_timings(words: list[str], audio: Path, audio_id: str, providers: Provid
         timed = json.loads(cache.read_text(encoding="utf-8"))
     else:
         try:
-            r = providers.stt.word_times(audio.read_bytes())
+            r = providers.stt.word_times(audio.read_bytes(), language)
             if r.cost_inr:
                 costs.append(r)
             timed = r.data

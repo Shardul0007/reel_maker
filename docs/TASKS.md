@@ -51,6 +51,9 @@ Everything that talks to outside services, plus the screens.
 - 18 Dec 2026 (Shardul), styles the owner can choose: `data/styles.json` catalogue and previews, AI pick with
   rule-based fallback (`render/styles.py`), restyle through `reel_render` (about 5 s, free), talking captions timed
   from Sarvam word timings (`render/words.py`) with a free fallback.
+- 18 Dec 2026 (Shardul), per-scene customization: every look field per scene (font, size, colours, box, drag
+  position, tilt, animation, voice language), copy style between scenes, music library/volume/duck/start point,
+  `data/customize.json` for the app's panel. App side is the partner's P4c.
   Left: real Sarvam voice in a reel (needs partner's P2), then the pull request to `main`.
 
 ## Seven days

@@ -1,6 +1,8 @@
 """Join scenes into the final reel, re-rendering only scenes that changed. Owner: Shardul."""
 from __future__ import annotations
 
+import json
+
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -30,10 +32,22 @@ class RenderReport:
         return round(sum(c.cost_inr for c in self.costs), 2)
 
 
+def music_library() -> list[dict]:
+    """Tracks in data/music.json that are actually present in data/music/."""
+    cat = REPO_ROOT / "data" / "music.json"
+    if not cat.exists():
+        return []
+    tracks = json.loads(cat.read_text(encoding="utf-8")).get("tracks", [])
+    return [t for t in tracks if (REPO_ROOT / "data" / "music" / t["file"]).exists()]
+
+
 def _music_path(spec: ReelSpec) -> Optional[Path]:
     track = spec.music.track
     if not track:
         return None
+    for t in music_library():               # a library track id
+        if t["id"] == track:
+            return REPO_ROOT / "data" / "music" / t["file"]
     candidate = Path(track)
     if not candidate.is_absolute():
         candidate = REPO_ROOT / track
@@ -77,15 +91,16 @@ def render_reel(spec: ReelSpec, providers: Providers,
         if music:
             final = tmpdir / "final.mp4"
             fade_start = max(total - 1.0, 0)
-            graph = (
-                "[0:a]asplit=2[voice][key];"
-                f"[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={spec.music.volume},"
-                f"atrim=0:{total:.3f},afade=t=out:st={fade_start:.3f}:d=1[bed];"
-                # Duck the music whenever the voice is speaking.
-                "[bed][key]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[ducked];"
-                "[voice][ducked]amix=inputs=2:duration=first:normalize=0[a]"
-            )
-            run(["-i", str(joined), "-stream_loop", "-1", "-i", str(music), "-filter_complex", graph,
+            bed = (f"[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={spec.music.volume},"
+                   f"atrim=0:{total:.3f},afade=t=in:d=0.4,afade=t=out:st={fade_start:.3f}:d=1[bed];")
+            if spec.music.duck:   # lower the music whenever the voice is speaking
+                graph = ("[0:a]asplit=2[voice][key];" + bed +
+                         "[bed][key]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[ducked];"
+                         "[voice][ducked]amix=inputs=2:duration=first:normalize=0[a]")
+            else:
+                graph = bed + "[0:a][bed]amix=inputs=2:duration=first:normalize=0[a]"
+            run(["-i", str(joined), "-stream_loop", "-1", "-ss", f"{spec.music.start_s:.3f}", "-i", str(music),
+                 "-filter_complex", graph,
                  "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
                  "-ar", "44100", "-ac", "2", "-t", f"{total:.3f}", "-movflags", "+faststart", str(final)])
         else:

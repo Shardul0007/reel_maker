@@ -56,13 +56,27 @@ def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int, punch: bool = Fal
     return f"{_cover(w * 2, h * 2)},zoompan=z='{z}':x='{x}':y='{y}':d=1:s={w}x{h}:fps={fps}"
 
 
+# Reel language (reels.spec.language) -> Sarvam language code. A scene's voice.language overrides it.
+LANGUAGE_CODES = {"hinglish": "hi-IN", "hindi": "hi-IN", "english": "en-IN", "bengali": "bn-IN",
+                  "gujarati": "gu-IN", "kannada": "kn-IN", "malayalam": "ml-IN", "marathi": "mr-IN",
+                  "odia": "od-IN", "punjabi": "pa-IN", "tamil": "ta-IN", "telugu": "te-IN"}
+
+
+def voice_language(scene: Scene, spec: ReelSpec) -> str:
+    if scene.voice.language:
+        return scene.voice.language
+    lang = (spec.language or "hinglish").strip()
+    return LANGUAGE_CODES.get(lang.lower(), lang if "-" in lang else "hi-IN")
+
+
 def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Optional[Path]:
     if not scene.voice.line:
         scene.voice.audio_asset_id = None
         scene.voice.audio_duration_s = None
         return None
     if not scene.voice.audio_asset_id:
-        r = providers.tts.synthesize(scene.voice.line, speaker=spec.voice.speaker, pace=spec.voice.pace)
+        r = providers.tts.synthesize(scene.voice.line, language=voice_language(scene, spec),
+                                     speaker=spec.voice.speaker, pace=spec.voice.pace)
         costs.append(r)
         scene.voice.audio_asset_id = save_generated(spec.shop_id, r.data, "wav")
         scene.voice.audio_duration_s = wav_duration_bytes(r.data)
@@ -171,15 +185,17 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             # --- text: ASS captions drawn by libass (animated, Hindi shaped by HarfBuzz) ---
             tags = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
             text = scene.text.content.strip()
-            spoken = scene.voice.line.strip() if (scene.voice.line and voice_path
-                                                    and look_for(spec.text_style).anim == "words") else None
-            times = (word_timings(spoken_words(spoken), voice_path, scene.voice.audio_asset_id, providers, costs)
+            style = scene.text.style or spec.text_style          # the scene's own style, else the reel's
+            words_anim = (scene.text.animation or look_for(style).anim) == "words"
+            spoken = scene.voice.line.strip() if (scene.voice.line and voice_path and words_anim) else None
+            times = (word_timings(spoken_words(spoken), voice_path, scene.voice.audio_asset_id, providers, costs,
+                                  voice_language(scene, spec))
                      if spoken else None)
             if text or spoken:
                 ass = tmpdir / "text.ass"
                 ass.write_text(build_ass(text, w, h, duration, scene.text.size, scene.text.position,
                                          spec.text_style, voice_s=scene.voice.audio_duration_s,
-                                         spoken=spoken, times=times), encoding="utf-8")
+                                         spoken=spoken, times=times, over=scene.text.look()), encoding="utf-8")
                 graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
             else:
                 graph.append(f"[v0]{tags}[v]")
@@ -195,7 +211,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             next_input += 1
 
             # --- sound effects: whoosh on the hook, pop when text or a sticker lands ---
-            s_in, s_graph, s_labels = sfx_inputs_and_graph(sfx_cues(text, spec.text_style, hook), next_input)
+            s_in, s_graph, s_labels = sfx_inputs_and_graph(sfx_cues(text, style, hook, scene.text.animation), next_input)
             if s_labels:
                 inputs += s_in
                 graph += s_graph

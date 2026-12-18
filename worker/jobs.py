@@ -291,6 +291,10 @@ def handle_reel_render(job: dict, store, providers) -> dict:
         from render.styles import restyle
         spec = restyle(spec, job["payload"]["text_style"])
         spec.version += 1
+    if job["payload"].get("copy_style"):   # 'format painter': {"from": scene_id, "to": [scene_ids]}
+        from models import copy_text_style
+        cs = job["payload"]["copy_style"]
+        spec = copy_text_style(spec, cs["from"], list(cs.get("to") or [s.id for s in spec.scenes]))
     store.update("reels", {"id": reel_id}, {"status": "rendering"})
     try:
         spec, final_id, report = render_reel(spec, providers)

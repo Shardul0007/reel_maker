@@ -1,0 +1,4 @@
+{
+  "_about": "Background music the owner can pick for a reel (reels.spec.music.track = a track id here). Files go in data/music/. Only tracks we are allowed to use commercially, without attribution, on a business account. A track listed here but missing from data/music/ is hidden. The owner can also upload their own track (music.track = its asset id), or pick none and add trending audio inside Instagram.",
+  "tracks": []
+}

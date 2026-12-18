@@ -23,14 +23,42 @@ class SceneSource(BaseModel):
     ai_use_still: bool = False  # ai_shot: show the still with a slow zoom instead of paying for video
 
 
+Font = Literal["baloo", "rozha", "mukta"]
+Animation = Literal["pop", "fade", "words", "none"]
+HEX = r"^#[0-9A-Fa-f]{6}$"
+
+
 class SceneText(BaseModel):
+    """On-screen text of one scene. Every look field is optional: None = use the reel's text_style.
+
+    The owner's customize panel and the AI edit both write these (docs/contracts.md section 2)."""
     content: str = ""
     position: Literal["top", "center", "bottom"] = "center"
     size: Literal["s", "m", "l"] = "m"
+    style: Optional[str] = None            # a style id from data/styles.json, for this scene only
+    font: Optional[Font] = None            # baloo (rounded), rozha (festive serif), mukta (clean)
+    scale: Optional[float] = Field(None, ge=0.5, le=2.0)   # fine size on top of `size` (pinch / slider)
+    color: Optional[str] = Field(None, pattern=HEX)        # main text colour, "#RRGGBB"
+    highlight_color: Optional[str] = Field(None, pattern=HEX)   # colour of *key words*
+    outline_color: Optional[str] = Field(None, pattern=HEX)
+    box_color: Optional[str] = Field(None, pattern=HEX)    # solid label box behind the text
+    x: Optional[float] = Field(None, ge=0.0, le=1.0)       # dragged position: centre of the text block,
+    y: Optional[float] = Field(None, ge=0.0, le=1.0)       #   as a share of width / height; overrides position
+    angle: Optional[float] = Field(None, ge=-30, le=30)    # tilt in degrees
+    animation: Optional[Animation] = None  # pop, fade, words (word by word), none
+
+    def look(self) -> dict:
+        """The look fields only (what "copy style" copies)."""
+        return {k: getattr(self, k) for k in TEXT_LOOK_FIELDS}
+
+
+TEXT_LOOK_FIELDS = ("position", "size", "style", "font", "scale", "color", "highlight_color", "outline_color",
+                    "box_color", "x", "y", "angle", "animation")
 
 
 class SceneVoice(BaseModel):
     line: Optional[str] = None
+    language: Optional[str] = None  # BCP-47 like hi-IN, en-IN, ta-IN; None = the reel's language (Sarvam's 11)
     audio_asset_id: Optional[str] = None
     audio_duration_s: Optional[float] = None
 
@@ -70,8 +98,10 @@ class ReelVoice(BaseModel):
 
 
 class ReelMusic(BaseModel):
-    track: Optional[str] = None
-    volume: float = 0.18
+    track: Optional[str] = None   # a track id from data/music.json, an uploaded asset id, or a repo path
+    volume: float = Field(0.18, ge=0.0, le=1.0)
+    duck: bool = True             # lower the music while someone speaks
+    start_s: float = Field(0.0, ge=0.0)   # where in the song to start (owner picks the best part)
 
 
 class ReelSpec(BaseModel):
@@ -101,12 +131,39 @@ class ReelSpec(BaseModel):
 DEMO_EDIT_FIELDS = {
     "text.content", "text.size", "text.position",
     "voice.line", "duration_s", "source.ai_prompt", "source.ai_use_still",
+    # added 18 Dec 2026: the full look of the scene's text, and the voice language
+    "text.style", "text.font", "text.scale", "text.color", "text.highlight_color", "text.outline_color",
+    "text.box_color", "text.x", "text.y", "text.angle", "text.animation", "voice.language",
+}
+EDIT_FIELDS = DEMO_EDIT_FIELDS
+
+# What each editable field takes: for the AI edit prompt and the app's customize panel.
+EDIT_FIELD_HELP = {
+    "text.content": "on-screen text; markup: *key word*, small label | headline, [[offer sticker]] (owner-confirmed only)",
+    "text.size": "s, m or l",
+    "text.position": "top, center or bottom (ignored when x and y are set)",
+    "text.style": "style id from data/styles.json for this scene only, or null for the reel's style",
+    "text.font": "baloo (rounded, friendly), rozha (festive, elegant), mukta (clean, modern), or null",
+    "text.scale": "0.5 to 2.0, multiplies the size; null = 1",
+    "text.color": "#RRGGBB main text colour, or null",
+    "text.highlight_color": "#RRGGBB colour of *key words*, or null",
+    "text.outline_color": "#RRGGBB outline colour, or null",
+    "text.box_color": "#RRGGBB solid box behind the text, or null for no box",
+    "text.x": "0 to 1, horizontal centre of the text (0 left, 1 right), or null",
+    "text.y": "0 to 1, vertical centre of the text (0 top, 1 bottom), or null",
+    "text.angle": "-30 to 30 degrees tilt, or null",
+    "text.animation": "pop, fade, words (word by word) or none, or null for the style's own",
+    "voice.line": "what the voice-over says",
+    "voice.language": "hi-IN, en-IN, bn-IN, gu-IN, kn-IN, ml-IN, mr-IN, od-IN, pa-IN, ta-IN, te-IN, or null",
+    "duration_s": "scene length in seconds",
+    "source.ai_prompt": "mood scene for the AI shot (never the product, no people, no text); costs a new still and clip",
+    "source.ai_use_still": "true = use the AI still with a slow zoom instead of video (free)",
 }
 
 
 class SceneChange(BaseModel):
     field: str
-    value: Union[str, float, int]
+    value: Union[bool, int, float, str, None] = None   # None resets a look field to the reel's style
 
 
 class SmartEditPatch(BaseModel):
@@ -129,11 +186,25 @@ def apply_patch(spec: ReelSpec, patch: SmartEditPatch, allowed: set[str] = DEMO_
         for part in parts[:-1]:
             obj = getattr(obj, part)
         setattr(obj, parts[-1], change.value)
-        if change.field == "voice.line":
+        if change.field in ("voice.line", "voice.language"):
             scene.voice.audio_asset_id = None      # voice must be regenerated
             scene.voice.audio_duration_s = None
         if change.field == "source.ai_prompt":
             scene.source.ai_still_asset_id = None  # new still and clip needed
             scene.source.ai_clip_asset_id = None
+    new.version += 1
+    type(scene).model_validate(scene.model_dump())   # reject out-of-range values (colours, x/y, scale)
+    return new
+
+
+def copy_text_style(spec: ReelSpec, from_scene: str, to_scenes: list[str]) -> ReelSpec:
+    """'Format painter': copy one scene's text look (not its words) to other scenes. Nothing is paid for."""
+    new = spec.model_copy(deep=True)
+    look = new.scene(from_scene).text.look()
+    for sid in to_scenes:
+        if sid == from_scene:
+            continue
+        for k, v in look.items():
+            setattr(new.scene(sid).text, k, v)
     new.version += 1
     return new

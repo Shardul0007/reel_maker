@@ -1,0 +1,44 @@
+{
+  "_about": "Choices for the per-scene 'Customize' panel in the app. Each control writes one field of scene.text (or scene.voice.language); null = follow the reel's style. Field rules: worker/models.py EDIT_FIELD_HELP and docs/contracts.md section 2. Edited by hand.",
+  "fonts": [
+    {"id": "baloo", "name": "Rounded", "name_hi": "गोल", "sample": "इस दिवाली चमकिए"},
+    {"id": "rozha", "name": "Festive", "name_hi": "त्योहार", "sample": "इस दिवाली चमकिए"},
+    {"id": "mukta", "name": "Clean", "name_hi": "सादा", "sample": "इस दिवाली चमकिए"}
+  ],
+  "sizes": {"steps": ["s", "m", "l"], "scale": {"min": 0.5, "max": 2.0, "step": 0.05, "default": 1.0}},
+  "colors": [
+    {"hex": "#FFFFFF", "name": "White"}, {"hex": "#1A1A1A", "name": "Black"}, {"hex": "#FFD400", "name": "Yellow"},
+    {"hex": "#FFD86B", "name": "Gold"}, {"hex": "#E53935", "name": "Red"}, {"hex": "#C2185B", "name": "Rani pink"},
+    {"hex": "#FF4FA3", "name": "Pink"}, {"hex": "#7B1E3A", "name": "Maroon"}, {"hex": "#FF8F00", "name": "Saffron"},
+    {"hex": "#2E7D32", "name": "Green"}, {"hex": "#1565C0", "name": "Blue"}, {"hex": "#6A1B9A", "name": "Purple"}
+  ],
+  "color_targets": [
+    {"field": "text.color", "name": "Text", "name_hi": "अक्षर"},
+    {"field": "text.highlight_color", "name": "Key word", "name_hi": "खास शब्द"},
+    {"field": "text.outline_color", "name": "Outline", "name_hi": "किनारा"},
+    {"field": "text.box_color", "name": "Box (none = no box)", "name_hi": "डिब्बा"}
+  ],
+  "positions": ["top", "center", "bottom"],
+  "drag": {"fields": ["text.x", "text.y"], "note": "x and y are 0..1 of the frame, centre of the text block. Keep y between 0.10 and 0.75 so Instagram's caption and buttons don't cover it; the app may warn outside that."},
+  "angle": {"min": -30, "max": 30, "step": 1},
+  "animations": [
+    {"id": "pop", "name": "Pop in", "name_hi": "उछलकर"},
+    {"id": "fade", "name": "Fade in", "name_hi": "धीरे से"},
+    {"id": "words", "name": "Word by word", "name_hi": "शब्द-शब्द"},
+    {"id": "none", "name": "No animation", "name_hi": "बिना हलचल"}
+  ],
+  "languages": [
+    {"code": "hi-IN", "name": "Hindi / Hinglish", "native": "हिन्दी"},
+    {"code": "en-IN", "name": "English", "native": "English"},
+    {"code": "pa-IN", "name": "Punjabi", "native": "ਪੰਜਾਬੀ"},
+    {"code": "bn-IN", "name": "Bengali", "native": "বাংলা"},
+    {"code": "gu-IN", "name": "Gujarati", "native": "ગુજરાતી"},
+    {"code": "mr-IN", "name": "Marathi", "native": "मराठी"},
+    {"code": "ta-IN", "name": "Tamil", "native": "தமிழ்"},
+    {"code": "te-IN", "name": "Telugu", "native": "తెలుగు"},
+    {"code": "kn-IN", "name": "Kannada", "native": "ಕನ್ನಡ"},
+    {"code": "ml-IN", "name": "Malayalam", "native": "മലയാളം"},
+    {"code": "od-IN", "name": "Odia", "native": "ଓଡ଼ିଆ"}
+  ],
+  "music_volume": {"min": 0.0, "max": 0.6, "step": 0.02, "default": 0.18}
+}
