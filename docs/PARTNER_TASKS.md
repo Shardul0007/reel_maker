@@ -86,7 +86,6 @@ Notes for the partner from S3:
 - **The worker:** writes the scene `render`, the asset rows, `reels.final_asset_id`, `reel_versions`, and one `costs` row per paid call.
 - **Shapes:** `docs/contracts.md` sections 1, 2 and 4. If you need a field that isn't there, ask first.
 
-
 ### Text markup for prompts (new, 18 Dec 2026, from Shardul)
 
 The reel engine now has proper display fonts (Baloo 2, Rozha One, Mukta), animated text and an offer sticker.
