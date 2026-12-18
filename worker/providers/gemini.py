@@ -26,10 +26,17 @@ TEXT_USD_PER_M_INPUT = 0.25
 TEXT_USD_PER_M_OUTPUT = 1.50   # thinking tokens are billed as output
 
 
-def _client():
-    from google import genai
+_CLIENT = None
 
-    return genai.Client(api_key=env("GEMINI_API_KEY"))
+
+def _client():
+    """One long-lived client: a temporary one is closed when it is garbage-collected mid-request."""
+    global _CLIENT
+    if _CLIENT is None:
+        from google import genai
+
+        _CLIENT = genai.Client(api_key=env("GEMINI_API_KEY"))
+    return _CLIENT
 
 
 def _sniff_mime(data: bytes, default: str) -> str:
