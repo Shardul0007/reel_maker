@@ -106,9 +106,10 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   or the owner describes one in her own words: `make_character(..., description="...")`).
 - **Expressive voice**: `render/voice.py`. The story planner writes emotion tags inside lines
   (`[sighs] Diwali kal hai... [frustrated] kuch nahi hai!`) and a `voice_style` per shot. `VOICE_ENGINE` in
-  `.env`: `elevenlabs` (default with a fal key: Eleven v4, reads the tags in place, $0.08 per 1,000 characters,
-  about Rs 2 a reel; voice `ELEVENLABS_VOICE`, default Aria), `gemini` (Gemini 3.8 Flash TTS, voice
-  `GEMINI_TTS_VOICE`, default Kore) or `sarvam` (Bulbul, flat; also the fallback). Captions never show the tags.
+  `.env`: `gemini` (default with a fal key, decided 18 Dec 2026 as the cheaper of the two good voices: Gemini 3.8
+  Flash TTS, voice `GEMINI_TTS_VOICE`, default Kore, $0.045 per 1,000 characters, about Rs 1 a reel),
+  `elevenlabs` (Eleven v4, reads the tags in place, $0.08 per 1,000; voice `ELEVENLABS_VOICE`, default Aria) or
+  `sarvam` (Bulbul, flat; also the fallback). Captions never show the tags.
   All three read Hinglish word for word in our test; Gemini's Leda voice added words, so don't use it. Samples:
   `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
   (`voice.style`) in each scene editor.
