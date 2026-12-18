@@ -13,6 +13,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - **Done and tested in mock mode + live Supabase:** all providers, all AI tasks, `worker/ai_jobs.py` (shop_memory, ideas_generate, post_generate, reel_plan), worker endpoints, Supabase Storage (replaces R2), and the whole app (`app/README.md`). An end-to-end run through the app's API (upload → voice note → memory → ideas → post → reel plan → AI still → render → smart edit → re-render of one scene → undo) passed against the live Supabase project with mock AI.
 - **Checked live (18 Dec 2026, about ₹10.6 in all):** Gemini text (voice summary, ideas, smart edit), Supabase tables and Storage, Sarvam Bulbul v4 Flash TTS (`shubh_enhi_ads`, 4.4 s line in 1.1 s, ₹0.15) and Saaras v4 STT (exact transcript, ₹0.04), Nano Banana 3 9:16 still (7.8 s, ₹3.37), H3 Max Turbo 480P 3 s clip from that still (13 s, ₹6.90).
 - **Your .env:** `FAL_VIDEO_MODEL` must be `minimax/h3-max-turbo/image-to-video` (an old Hailuo value makes every AI clip fail). MiniMax H3 (fallback) needs at least 5 s; the provider asks for that and the engine trims.
+- **Merged Shardul's styles and talking captions (18 Dec 2026):** `SarvamSTT.word_times` done (Saaras v4, `timestamp_granularity=word`, returns `[{text, start, end}]`; not yet called live); `reel_plan` now asks Gemini for `text_style` + `style_reason` and falls back to `render/styles.choose_style`; prompts use the `*word*` / `kicker | headline` markup and the hook rule; AI-written `[[...]]` stickers are stripped at plan time and any sticker in a smart edit needs owner confirmation; **P4b style picker done** (reel screen, AI pick first as "AI ka sujhav", `reel_render` with `text_style`).
 - **For Shardul:** (1) On Linux the default font has no Latin letters, so English text renders as boxes; `FONT_FILE=/usr/share/fonts/truetype/freefont/FreeSansBold.ttf` fixes it on Ubuntu, but a bundled font in `fonts/` (both scripts) would fix it everywhere. With FreeSans the space between two Hindi words is dropped ("नया लुक" → "नयालुक"). (2) `scene_ai_still` sends the scene's `ai_prompt` as is; the still template in `prompts/background.md` ("Vertical 9:16 photo: …, no faces, no text") is not applied yet. (3) `jobs.run_job` takes `shop_id` from the job row or payload; the app always sets `jobs.shop_id`.
 
 ## Current work split (18 Dec 2026)
@@ -54,6 +55,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - Done when: a 3-second test clip comes back from a still at `480P` (costs $0.075), and `GET /health` shows video as `live`.
 
 **P2. Sarvam and Gemini providers** (`sarvam.py`, `gemini.py`), if not done yet. The checklist is in "Day 2" and "Day 3" below. Set `SARVAM_TTS_SPEAKER`. The video engine needs real TTS to time scenes.
+- Also `SarvamSTT.word_times(audio)` (new optional method in `providers/base.py`, 18 Dec 2026): POST `https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe`, `language_code`, `timestamp_granularity=word`, the WAV as `file`. Return `ProviderResult(data=response["words"], cost_inr=minutes * INR_PER_MINUTE_STT)`. Docs: docs.sarvam.ai, "Word-Level Timestamps". This makes the "Talking captions" style land exactly on each spoken word (Bulbul itself gives no timings). Until then the engine spreads words over the speech, so nothing breaks.
 
 **P3. Prompts for AI scenes.**
 - `prompts/reel_script.md`: at most 2 `ai_shot` scenes per reel, 3 to 6 s each. `ai_prompt` describes a mood scene: never the product, no people, no text.
@@ -65,6 +67,12 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   - "Video banao (about ₹19, about 30 s)": queues `scene_render`;
   - "Photo hi theek hai (free)": sets `source.ai_use_still = true`, then queues `scene_render`.
 - Show the job status while it runs. One redo, then it counts against `FREE_REDOS_PER_ITEM`.
+
+**P4b. App: style picker** (reel preview screen).
+- Read `data/styles.json`: show each style's `name_hi` / `name`, `looks_like`, `best_for` and the preview image `data/styles/<id>.jpg` (copy them into `app/public/styles/`).
+- Put the reel's current `text_style` (the AI's suggestion) first, marked "AI ka sujhav".
+- On tap: insert a `reel_render` job with `payload: {reel_id, text_style: "<id>"}`. It takes about 5 s and costs nothing (only text is redrawn). Show the new reel when the job is done.
+- Owner can still edit each scene's text as before (smart edit); the style applies to the whole reel.
 
 **P5. Uploads to Supabase Storage** (replaces R2). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in Supabase mode, and app uploads with signed upload URLs. Keep the local mode working.
 
@@ -92,6 +100,21 @@ Notes for the partner from S3:
   - watches `jobs.status` and `result`, then reads `reels.spec` and `reels.final_asset_id`.
 - **The worker:** writes the scene `render`, the asset rows, `reels.final_asset_id`, `reel_versions`, and one `costs` row per paid call.
 - **Shapes:** `docs/contracts.md` sections 1, 2 and 4. If you need a field that isn't there, ask first.
+
+### Text markup for prompts (new, 18 Dec 2026, from Shardul)
+
+The reel engine now has proper display fonts (Baloo 2, Rozha One, Mukta), animated text and an offer sticker.
+For P3 (prompts), please have Gemini write scene text with this markup. Details: `docs/contracts.md` section 2.
+
+- `*word*` = the one key word to highlight, for example `इस *दिवाली* चमकिए`
+- `kicker | headline` = small label above the big line, for example `नया | *दिवाली* कलेक्शन`
+- `[[20% OFF]]` = offer sticker; only owner-confirmed offers (set `needs_owner_confirmation`)
+- Scene 1 is the hook: a question or a bold claim, at most 6 words, no shop name or logo first
+- `text_style`: the AI picks one per reel in `reel_plan` (and a one-line reason for the app). Ids and what each
+  looks like: `data/styles.json`. In short: `pop` = bold headline that pops in (default); `karaoke` = "talking
+  captions", the voice-over shown word by word as it is spoken, with the headline on top (pick it when most scenes
+  have a voice line); `festive` = gold festival look; `box` = text on white labels; `clean` = small and calm
+  (jewellers, cafes, salons). The owner can switch it later (P4b).
 
 ## How to work
 

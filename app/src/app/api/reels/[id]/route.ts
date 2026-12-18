@@ -12,8 +12,11 @@ export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/reels/[i
   const versions = must(await db().from("reel_versions").select("version").eq("reel_id", id), "versions");
   const lastFailed = must(await db().from("jobs").select("id,type,error,finished_at,payload").eq("payload->>reel_id", id)
     .eq("status", "failed").order("finished_at", { ascending: false }).limit(1), "jobs")[0] ?? null;
+  const plan = must(await db().from("jobs").select("result").eq("payload->>reel_id", id).eq("type", "reel_plan")
+    .eq("status", "done").order("finished_at", { ascending: false }).limit(1), "jobs")[0]?.result ?? null;
   return NextResponse.json({
-    reel: { ...reel, spec }, jobs, can_undo: versions.some((v: { version: number }) => v.version < Number(spec.version || 1)),
+    reel: { ...reel, spec }, jobs,
+    ai_style: plan?.text_style ? { id: plan.text_style, reason: plan.style_reason || "" } : null, can_undo: versions.some((v: { version: number }) => v.version < Number(spec.version || 1)),
     last_failed: lastFailed, free_redos: env.freeRedos,
   });
 });

@@ -51,6 +51,16 @@ class SpeechToText(ABC):
     def transcribe(self, audio: bytes, language: str = "hi-IN") -> ProviderResult:
         """Return ProviderResult(data=str transcript)."""
 
+    def word_times(self, audio: bytes, language: str = "hi-IN") -> ProviderResult:
+        """Word timings for spoken-word captions (added 18 Dec 2026; optional).
+
+        Return ProviderResult(data=[{"text": str, "start": float|None, "end": float|None}, ...]) in speaking
+        order, or data=None when not available. Sarvam: speech-to-text with model saaras:v4 and
+        timestamp_granularity=word (docs.sarvam.ai, "Word-Level Timestamps"). The engine calls it once per voice
+        line, on our own Bulbul audio, and caches the result.
+        """
+        raise NotImplementedError
+
 
 class TextToSpeech(ABC):
     @abstractmethod

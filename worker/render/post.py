@@ -3,12 +3,14 @@
 1. Cut the product out (rembg; BiRefNet by default). The product keeps its original pixels; it is only scaled.
 2. Nano Banana 3 makes only the background (4:5), cover-fitted to 1080x1350.
 3. Paste the original product back with a soft shadow.
-4. Headline at the top, owner-confirmed offer at the bottom, logo bottom-right.
+4. Headline at the top (same fonts and markup as reels), owner-confirmed offer as a sticker, logo bottom-right.
 """
 from __future__ import annotations
 
 import io
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 from typing import Optional
 
 from PIL import Image, ImageFilter, ImageOps
@@ -16,7 +18,9 @@ from PIL import Image, ImageFilter, ImageOps
 from config import POST_HEIGHT, POST_WIDTH, env
 from providers import ProviderResult, Providers
 
-from .text_overlay import render_text_png
+from .captions import ass_filter, build_ass, split_kicker
+from .ffmpeg import run
+from .text_overlay import visual_len
 
 PRODUCT_BOX = (0.74, 0.58)    # max product width, height as a share of the post
 PRODUCT_BOTTOM = 0.865        # where the product's base sits
@@ -69,6 +73,29 @@ def _png(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def _draw_text(post: Image.Image, headline: str, offer: Optional[str], style: str) -> Image.Image:
+    """Headline (with *highlight* and kicker | markup) and the owner-confirmed offer, drawn by libass.
+
+    A short offer becomes a round sticker; a long one a boxed line at the bottom."""
+    W, H = post.size
+    text, offer = headline.strip(), (offer or "").strip()
+    short_offer = offer if offer and visual_len(offer) <= 24 else None
+    size_key = "l" if visual_len(split_kicker(text)[1].replace("*", "")) <= 16 else "m"
+    docs = [build_ass(text, W, H, 1.0, size_key, "top", style, sticker=short_offer, still=True,
+                      sticker_xy=(0.80, 0.80))]
+    if offer and not short_offer:
+        docs.append(build_ass(offer, W, H, 1.0, "s", "footer", "box", still=True))
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        post.convert("RGB").save(d / "in.png")
+        filters = []
+        for i, doc in enumerate(docs):
+            (d / f"t{i}.ass").write_text(doc, encoding="utf-8")
+            filters.append(ass_filter(d / f"t{i}.ass", d))
+        run(["-y", "-i", "in.png", "-vf", ",".join(filters), "-frames:v", "1", "out.png"], cwd=d)
+        return Image.open(d / "out.png").convert("RGBA")
+
+
 def make_post(product_photo: bytes, background_prompt: str, headline: str, providers: Providers,
               offer: Optional[str] = None, logo: Optional[bytes] = None, style: str = "bold_center",
               reference: Optional[bytes] = None) -> dict:
@@ -97,11 +124,12 @@ def make_post(product_photo: bytes, background_prompt: str, headline: str, provi
     post.alpha_composite(shadow, (x - 40 + 6, y - 40 + 16))
     post.alpha_composite(placed, (x, y))
 
-    if headline.strip():
-        size_key = "l" if len(headline) <= 18 else "m"
-        post.alpha_composite(Image.open(io.BytesIO(render_text_png(headline, "top", size_key, style, W, H))))
-    if offer and offer.strip():
-        post.alpha_composite(Image.open(io.BytesIO(render_text_png(offer, "footer", "s", "label_boxed", W, H))))
+    # soft dark gradient at the top so the headline reads on any background
+    fade = Image.new("L", (1, H))
+    fade.putdata([int(150 * max(0.0, 1 - y_ / (H * 0.34)) ** 1.6) for y_ in range(H)])
+    post.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (W, H), 0)] * 3, fade.resize((W, H)))))
+    if headline.strip() or (offer and offer.strip()):
+        post = _draw_text(post, headline, offer, style)
     if logo:
         mark = Image.open(io.BytesIO(logo)).convert("RGBA")
         mark.thumbnail((int(W * 0.14), int(W * 0.14)), Image.LANCZOS)

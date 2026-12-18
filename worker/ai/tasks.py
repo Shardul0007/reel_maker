@@ -141,10 +141,14 @@ CAPTION_SCHEMA = {
     "required": ["caption", "hashtags"],
 }
 
+STYLE_IDS = ["pop", "karaoke", "festive", "box", "clean"]   # data/styles.json; render/styles.py normalises
+
 REEL_SCRIPT_SCHEMA = {
     "type": "object",
     "properties": {
         "title": _STR,
+        "text_style": {"type": "string", "enum": STYLE_IDS},
+        "style_reason": _STR,
         "scenes": {"type": "array", "items": {"type": "object", "properties": {
             "id": _STR, "type": _SCENE_TYPE,
             "source": {"type": "object", "properties": {
@@ -290,10 +294,30 @@ def reel_script(p: Providers, shop: dict, idea: dict, target_seconds: int = 15,
                   template=template or "none", target_seconds=target_seconds,
                   language=shop.get("language") or "hinglish")
     prompt += ("\n\nFor ai_shot scenes, `ai_prompt` is a visual description for a 9:16 image of a mood scene: "
-               "setting, light, decor, camera. Never the product, no people, no text, no logos.") + _rules(shop)
+               "setting, light, decor, camera. Never the product, no people, no text, no logos.")
+    prompt += "\n\nText styles to choose `text_style` from:\n" + json.dumps(
+        [{k: st.get(k) for k in ("id", "looks_like", "best_for")} for st in load_styles()], ensure_ascii=False)
+    prompt += _rules(shop)
     r = p.text.generate_json("reel_script", prompt, REEL_SCRIPT_SCHEMA)
-    scenes = clean_scenes((r.data or {}).get("scenes", []), shop, uploads or {})
-    return {"title": (r.data or {}).get("title") or idea.get("title", ""), "scenes": scenes}, r
+    data = r.data or {}
+    scenes = clean_scenes(data.get("scenes", []), shop, uploads or {})
+    return {"title": data.get("title") or idea.get("title", ""), "scenes": scenes,
+            "text_style": data.get("text_style"), "style_reason": data.get("style_reason") or ""}, r
+
+
+def load_styles() -> list[dict]:
+    try:
+        return load_data("styles")["styles"]
+    except (FileNotFoundError, KeyError):
+        return [{"id": i} for i in STYLE_IDS]
+
+
+STICKER = re.compile(r"\[\[.*?\]\]")
+
+
+def strip_stickers(text: str) -> str:
+    """Remove [[offer]] stickers: at plan time no offer is owner-confirmed (golden rule 3)."""
+    return re.sub(r"\s{2,}", " ", STICKER.sub("", text or "")).strip(" |")
 
 
 def clean_scenes(raw: list[dict], shop: dict, uploads: dict) -> list[Scene]:
@@ -333,6 +357,9 @@ def clean_scenes(raw: list[dict], shop: dict, uploads: dict) -> list[Scene]:
                 continue   # nothing to show
         s["type"] = typ
         s["source"] = src
+        text = dict(s.get("text") or {})
+        text["content"] = strip_stickers(str(text.get("content") or ""))
+        s["text"] = text
         s["duration_s"] = max(2.0, min(8.0, float(s.get("duration_s") or 3)))
         voice = s.get("voice") or {}
         s["voice"] = {"line": (voice.get("line") or None)}
@@ -397,7 +424,8 @@ def clean_patch(data: dict, scene: Scene, allowed: set[str], instruction: str) -
         changes.append(SceneChange(field=field, value=value))
 
     texts = [instruction] + [str(c.value) for c in changes if isinstance(c.value, str)]
-    needs_conf = bool(data.get("needs_owner_confirmation")) or any(mentions_price(t) for t in texts)
+    needs_conf = (bool(data.get("needs_owner_confirmation")) or any(mentions_price(t) for t in texts)
+                  or any(STICKER.search(t) for t in texts))
     cost = AI_PROMPT_COST_INR if any(c.field == "source.ai_prompt" for c in changes) else 0
     if any(c.field == "source.ai_use_still" and c.value is False for c in changes) and not cost:
         cost = 19   # switching back to a real AI clip

@@ -10,7 +10,11 @@ interface Reel {
   id: string; title: string | null; status: string; final_asset_id: string | null; posted_at: string | null;
   redos_used: number; spec: ReelSpec;
 }
-interface ReelResponse { reel: Reel; jobs: Job[]; can_undo: boolean; last_failed: { error: string; type: string } | null; free_redos: number }
+interface ReelResponse {
+  reel: Reel; jobs: Job[]; can_undo: boolean; last_failed: { error: string; type: string } | null; free_redos: number;
+  ai_style: { id: string; reason: string } | null;
+}
+interface TextStyle { id: string; name: string; name_hi: string; looks_like: string; best_for: string }
 
 export default function ReelPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +25,8 @@ export default function ReelPage() {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<SceneType | null>(null);
   const [paidAsk, setPaidAsk] = useState<{ msg: string; sceneId: string } | null>(null);
+  const [styles, setStyles] = useState<TextStyle[]>([]);
+  useEffect(() => { api<{ styles: TextStyle[] }>("/api/styles").then((r) => setStyles(r.styles)).catch(() => {}); }, []);
 
   const load = useCallback(async () => {
     const [r, a] = await Promise.all([
@@ -93,6 +99,11 @@ export default function ReelPage() {
             </Button>
           </div>
         </Card>
+      )}
+
+      {!!styles.length && !!scenes.length && (
+        <StylePicker styles={styles} current={reel.spec.text_style} ai={data.ai_style} disabled={running} busy={busy}
+          onPick={(sid) => run(`style${sid}`, () => queue(`/api/reels/${id}/style`, { text_style: sid }))} />
       )}
 
       <div className="flex items-center justify-between">
@@ -236,5 +247,39 @@ function IconBtn({ children, label, onClick, disabled, busy }: { children: React
       className="grid h-10 w-10 place-items-center rounded-xl border border-line text-lg active:bg-surface-2 disabled:opacity-40">
       {busy ? <Spinner small /> : children}
     </button>
+  );
+}
+
+function StylePicker({ styles, current, ai, disabled, busy, onPick }: {
+  styles: TextStyle[]; current?: string; ai: { id: string; reason: string } | null; disabled: boolean; busy: string | null;
+  onPick: (id: string) => void;
+}) {
+  // The AI's suggestion first (golden path), then the rest in catalogue order.
+  const ordered = ai ? [...styles].sort((a, b) => Number(b.id === ai.id) - Number(a.id === ai.id)) : styles;
+  const picked = styles.find((s) => s.id === current);
+  return (
+    <Card className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-lg font-bold">Text ka style</span>
+        {picked && <span className="truncate text-sm text-muted">Abhi: {picked.name_hi}</span>}
+      </div>
+      {ai && current === ai.id && ai.reason && <p className="text-sm text-muted">AI ne kyun chuna: {ai.reason}</p>}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {ordered.map((st) => {
+          const active = st.id === current;
+          return (
+            <button key={st.id} disabled={disabled || active} onClick={() => onPick(st.id)} aria-pressed={active}
+              className={`relative flex w-28 shrink-0 flex-col gap-1 rounded-2xl border-2 p-1 text-left ${active ? "border-brand" : "border-line"} disabled:cursor-default`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/styles/${st.id}.jpg`} alt="" className="aspect-[9/16] w-full rounded-xl object-cover" loading="lazy" />
+              <span className="px-1 font-semibold leading-tight">{st.name_hi}</span>
+              {ai?.id === st.id && <span className="px-1 text-xs font-semibold text-brand-dark">AI ka sujhav</span>}
+              {busy === `style${st.id}` && <span className="absolute inset-0 grid place-items-center rounded-2xl bg-black/40"><Spinner /></span>}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted">Style badalna free hai: sirf text dobara banta hai (~5 second).</p>
+    </Card>
   );
 }

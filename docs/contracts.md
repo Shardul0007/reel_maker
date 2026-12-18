@@ -51,7 +51,15 @@ Rules:
 - A scene's final length = `max(duration_s, audio_duration_s + 0.4)`.
 - `real_clip` uses `start_s`..`end_s` of the source video; if shorter than the final length, it slows down slightly or holds the last frame.
 - `ai_shot` never shows the product. At most 2 per reel.
-- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`. If the hash equals `render.hash` and `render.asset_id` exists, skip rendering.
+- **Render hash** = SHA-256 of the JSON (sorted keys) of: `type`, `source`, `text`, `voice.line`, `voice.audio_asset_id`, `duration_s`, `transition`, plus the reel's `format` and `text_style`, the caption look version, and whether the scene is first (the hook).
+- **Text styles** (`text_style`, added 18 Dec 2026; no field changes, only new values; partner to confirm):
+  `pop` (default look), `karaoke` (spoken-word captions, 3 words at a time), `festive`, `box`, `clean`.
+  The old names still work: `bold_center` = `pop`, `label_boxed` = `box`, `thin_minimal` = `clean`.
+- **Text markup** inside `text.content` (plain text still works, so nothing breaks):
+  - `*word*` highlights the key word in the accent colour: `इस *दिवाली* चमकिए`
+  - `kicker | headline` puts a small label above the big line: `नया | दिवाली कलेक्शन`
+  - `[[20% OFF]]` adds a round offer sticker. Only text the owner confirmed (golden rule 3).
+- The first scene is the hook: photo scenes get a quick punch-in on frame one and a short whoosh. If the hash equals `render.hash` and `render.asset_id` exists, skip rendering.
 - Scene files: 1080x1920, 30 fps, H.264 `yuv420p`, AAC 44.1 kHz stereo, `+faststart`. Identical settings so the reel joins with the concat demuxer without re-encoding. Music is mixed in at join time.
 
 ## 3. Smart edit patch
@@ -84,10 +92,10 @@ Allowed `field` values. Demo: `text.content`, `text.size`, `text.position`, `voi
 | `shop_memory` | `{shop_id}` | `shops.memory` |
 | `ideas_generate` | `{shop_id, week_start}` | rows in `ideas` |
 | `post_generate` | `{post_id}` | `posts.cutout_asset_id`, `background_asset_id`, `final_asset_id`, `caption`, `hashtags` |
-| `reel_plan` | `{reel_id}` (idea already linked) | `reels.spec` (scenes filled) |
+| `reel_plan` | `{reel_id}` (idea already linked) | `reels.spec` (scenes filled, and `text_style` with the AI's pick; if missing or unknown the worker picks one by rules: `render/styles.py`) |
 | `scene_ai_still` | `{reel_id, scene_id}` | scene `source.ai_still_asset_id` |
 | `scene_render` | `{reel_id, scene_id}` | scene `render` (creates voice, AI clip if missing) |
-| `reel_render` | `{reel_id}` | renders scenes whose hash changed, joins, `reels.final_asset_id` |
+| `reel_render` | `{reel_id, text_style?}` | renders scenes whose hash changed, joins, `reels.final_asset_id`. With `text_style` (owner picked another style): sets it, bumps `version`, redraws only the text (voice and AI clips reused, nothing paid, about 5 s) |
 
 Status flow: `queued → running → done | failed`. The worker sets `started_at`, `finished_at`, `error`, increments `attempts` (max 2), and writes one `costs` row per paid model call.
 
@@ -113,6 +121,7 @@ Every call returns a `ProviderResult(data, cost_inr, model)`.
 | `ImageAI` | `generate_background(prompt, reference=None, aspect="4:5")` | prompt, optional reference image bytes | PNG bytes (1K) |
 | `VideoAI` | `image_to_video(image, prompt, duration_s=5.0)`: scene length in seconds, 2 to 15, decimals allowed | 9:16 still PNG bytes | MP4 bytes (may run a little long; the engine trims it) |
 | `SpeechToText` | `transcribe(audio, language="hi-IN")` | audio bytes | `str` |
+| `SpeechToText` | `word_times(audio, language="hi-IN")` (optional, added 18 Dec 2026) | our own TTS audio | `[{text, start, end}]` or `None`. Sarvam: `saaras:v4`, `timestamp_granularity=word`. Used for spoken captions; the engine falls back to spreading words over the speech |
 | `TextToSpeech` | `synthesize(text, language="hi-IN", speaker=None, pace=1.0)` | text | WAV bytes |
 
 `worker/providers/__init__.py: get_providers()` returns live providers when the key is set, mocks otherwise.

@@ -130,6 +130,9 @@ class MockSTT(SpeechToText):
         text = "Main handwork blouses banati hoon, Christmas ke liye naya collection aaya hai."
         return ProviderResult(data=text, cost_inr=0.0, model="mock-stt")
 
+    def word_times(self, audio, language="hi-IN") -> ProviderResult:
+        return ProviderResult(data=None, cost_inr=0.0, model="mock-stt")   # engine spreads words over the speech
+
 
 class MockTTS(TextToSpeech):
     def synthesize(self, text, language="hi-IN", speaker: Optional[str] = None, pace=1.0) -> ProviderResult:

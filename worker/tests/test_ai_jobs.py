@@ -107,3 +107,45 @@ def test_smart_edit_patch_rules():
     p = tasks.clean_patch({"changes": [{"field": "source.ai_prompt", "value": "diyas on a table"}]},
                           ai, {"source.ai_prompt"}, "background mein diye")
     assert p.cost_estimate_inr == 21
+
+
+def test_reel_plan_picks_a_known_style(env):
+    store, providers, shop, photos = env
+    reel = store.insert("reels", {"shop_id": shop["id"], "spec": {}, "status": "planning"})
+    store.insert("jobs", {"shop_id": shop["id"], "type": "reel_plan", "payload": {"reel_id": reel["id"]},
+                          "status": "queued", "attempts": 0})
+    done = run_pending(store, providers)
+    assert done[0]["status"] == "done", done[0].get("error")
+    from render.styles import style_ids
+    spec = store.select("reels", id=reel["id"])[0]["spec"]
+    assert spec["text_style"] in style_ids()
+    assert done[0]["result"]["text_style"] == spec["text_style"] and done[0]["result"]["style_reason"]
+
+
+def test_ai_stickers_are_removed_and_owner_stickers_need_confirmation():
+    assert tasks.strip_stickers("Naya | *Diwali* [[20% OFF]] collection") == "Naya | *Diwali* collection"
+    raw = [{"type": "photo_zoom", "source": {}, "text": {"content": "[[Flat 50% OFF]] Sale"}, "duration_s": 3}]
+    assert tasks.clean_scenes(raw, {"memory": {}}, {"photos": ["p1"]})[0].text.content == "Sale"
+    scene = Scene(id="s1", type="photo_zoom", source={"asset_id": "p1"})
+    p = tasks.clean_patch({"changes": [{"field": "text.content", "value": "[[NEW]] Collection"}]},
+                          scene, {"text.content"}, "sticker lagao")
+    assert p.needs_owner_confirmation
+
+
+def test_sarvam_word_times_parses_words(monkeypatch):
+    import providers.sarvam as sv
+
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return {"transcript": "aaj hi aaiye", "words": [
+                {"text": "aaj", "start": 0.12, "end": 0.4}, {"text": "hi", "start": None, "end": None},
+                {"text": "aaiye,", "start": 0.55, "end": 1.0}, {"text": " ", "start": 1.0, "end": 1.1}]}
+
+    sent = {}
+    monkeypatch.setattr(sv.requests, "post", lambda url, **kw: sent.update(kw) or Resp())
+    r = sv.SarvamSTT().word_times(b"RIFF....WAVEfmt ")
+    assert sent["data"]["timestamp_granularity"] == "word" and sent["data"]["model"] == "saaras:v4"
+    assert r.data == [{"text": "aaj", "start": 0.12, "end": 0.4}, {"text": "hi", "start": None, "end": None},
+                      {"text": "aaiye,", "start": 0.55, "end": 1.0}]

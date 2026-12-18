@@ -28,6 +28,7 @@ Current goal: **a working demo in one week** (two people, each with Claude Code)
 | `db/schema.sql` | Supabase tables |
 | `data/` | Festival calendar and trend templates (edited by hand) |
 | `prompts/` | Draft prompts for every Gemini task |
+| `docs/reel-recipe.md` | What makes reels watchable (research), text styles and markup |
 
 ## Repo map
 

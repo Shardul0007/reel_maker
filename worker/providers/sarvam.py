@@ -61,8 +61,11 @@ def _guess_audio(audio: bytes) -> tuple[str, str]:
 def _audio_minutes(audio: bytes) -> float:
     """Length for the cost log. Exact for WAV; for other formats ask FFmpeg, else assume 30 s."""
     if audio[:4] == b"RIFF":
-        with wave.open(io.BytesIO(audio)) as w:
-            return w.getnframes() / w.getframerate() / 60
+        try:
+            with wave.open(io.BytesIO(audio)) as w:
+                return w.getnframes() / w.getframerate() / 60
+        except (wave.Error, EOFError, ZeroDivisionError):
+            pass   # odd WAV header: fall through to FFmpeg (the length is only for the cost log)
     try:
         import re
         import subprocess
@@ -97,6 +100,32 @@ class SarvamSTT(SpeechToText):
         body = _check(resp, "speech-to-text")
         minutes = _audio_minutes(audio)
         return ProviderResult(data=body.get("transcript", ""), cost_inr=minutes * INR_PER_MINUTE_STT,
+                              model=STT_MODEL, units=round(minutes, 3), provider="sarvam")
+
+    def word_times(self, audio, language=SARVAM_LANGUAGE) -> ProviderResult:
+        """Word timings for spoken captions: Saaras v4 with timestamp_granularity=word.
+
+        Sarvam returns `words: [{text, start, end}]` in seconds (start/end may be null for a word it could not
+        time). Returns data=None if no words came back, so the engine spreads words over the speech instead.
+        """
+        name, mime = _guess_audio(audio)
+        resp = requests.post(
+            f"{API}/speech-to-text", headers=_headers(), timeout=90,
+            files={"file": (name, audio, mime)},
+            data={"model": STT_MODEL, "language_code": language or "hi-IN", "mode": "codemix",
+                  "timestamp_granularity": "word"},
+        )
+        body = _check(resp, "speech-to-text (word timings)")
+        words = []
+        for w in body.get("words") or []:
+            text = str(w.get("text") or "").strip()
+            if not text:
+                continue
+            start, end = w.get("start"), w.get("end")
+            words.append({"text": text, "start": float(start) if start is not None else None,
+                          "end": float(end) if end is not None else None})
+        minutes = _audio_minutes(audio)
+        return ProviderResult(data=words or None, cost_inr=minutes * INR_PER_MINUTE_STT,
                               model=STT_MODEL, units=round(minutes, 3), provider="sarvam")
 
 

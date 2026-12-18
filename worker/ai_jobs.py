@@ -220,17 +220,22 @@ def handle_reel_plan(job: dict, store, providers) -> dict:
     except Exception:
         store.update("reels", {"id": reel_id}, {"status": "failed"})
         raise
+    from render.styles import choose_style, normalise, suggest_style
+
     old = reel.get("spec") or {}
     spec = ReelSpec(id=reel_id, shop_id=shop_id, title=script["title"], idea_id=reel.get("idea_id"),
                     festival_id=idea.get("festival_id"), template_id=idea.get("template_id"),
                     language=shop.get("language") or "hinglish", version=int(old.get("version") or 0) + 1,
-                    text_style="thin_minimal" if (template or {}).get("id") == "japanese-text" else "bold_center",
                     scenes=script["scenes"])
     if old.get("music"):
         spec.music = spec.music.model_validate(old["music"])
+    # The AI's style pick if valid, else Shardul's rule-based suggestion (render/styles.py).
+    spec = choose_style(spec, script.get("text_style"), shop.get("category") or "")
+    reason = script.get("style_reason") if normalise(script.get("text_style")) == spec.text_style \
+        else suggest_style(spec, shop.get("category") or "")[1]
     store.update("reels", {"id": reel_id}, {"spec": spec.model_dump(mode="json"), "title": spec.title,
                                              "version": spec.version, "status": "draft", "updated_at": _now()})
-    return {"title": spec.title, "scenes": len(spec.scenes),
+    return {"title": spec.title, "scenes": len(spec.scenes), "text_style": spec.text_style, "style_reason": reason,
             "ai_shots": sum(1 for s in spec.scenes if s.type == "ai_shot")}
 
 
