@@ -34,6 +34,8 @@ class SceneSource(BaseModel):
     lip_sync: bool = False            # the character speaks this shot's voice line on screen (render/lipsync.py)
     ai_synced_clip_asset_id: Optional[str] = None   # the AI clip with the mouth synced to the voice
     ai_synced_from: Optional[str] = None            # "<clip id>:<voice id>" it was made from; stale if they change
+    ai_clip_resolution: Optional[str] = None        # "480P" (draft) or "768P" (final) the clip was made at
+    keep_draft: bool = False          # owner is happy with the 480P draft clip: don't re-make it at 768P
     ai_motion: Optional[str] = None   # the shot's camera and action for the video model (story shots); None = gentle
 
 
@@ -138,6 +140,11 @@ class ReelSpec(BaseModel):
     voice: ReelVoice = Field(default_factory=ReelVoice)
     music: ReelMusic = Field(default_factory=ReelMusic)
     text_style: str = "bold_center"
+    # How AI shots are rendered (cost control, 18 Dec 2026):
+    #   preview: no video at all, every AI shot is its still with a slow zoom (only stills are paid for)
+    #   draft:   video at 480P ($0.025/s instead of $0.04/s), to check the motion cheaply
+    #   final:   video at 768P; 480P draft clips are re-made unless source.keep_draft
+    quality: Literal["preview", "draft", "final"] = "final"
     brand_name: Optional[str] = None     # shown in the poster look's brand tab (shop name)
     brand_local: Optional[str] = None    # the shop name in the local script, e.g. "गुप्ता बुटीक"
     # The shop's recurring character (render/character.py): {name, description, personality, catchphrase,

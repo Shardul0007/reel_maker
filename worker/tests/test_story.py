@@ -27,7 +27,9 @@ def test_story_reel_renders_in_mock_mode(tmp_path, monkeypatch):
     assert spec.scenes[0].text.style == "poster"
     spec, final, report = render_reel(spec, p)
     assert storage.asset_path("s", final).exists() and len(report.rendered) == 5
-    assert all(s.source.ai_clip_asset_id for s in spec.scenes)   # every shot got its own fresh clip
+    moving = [s for s in spec.scenes if not s.source.ai_use_still]          # hook and reveal get paid video
+    assert moving and all(s.source.ai_clip_asset_id for s in moving)
+    assert all(s.source.ai_still_asset_id for s in spec.scenes)
 
 
 def test_ai_music_prompt_and_no_key(monkeypatch):
@@ -75,3 +77,59 @@ def test_lip_sync_only_for_character_lines_and_never_in_mock_mode(tmp_path, monk
     from render import lipsync
     p = Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
     assert not lipsync.available(p)
+
+
+def _mock_providers():
+    from providers import Providers
+    from providers.mock import MockImage, MockSTT, MockText, MockTTS, MockVideo
+    return Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
+
+
+def test_video_only_on_hook_reveal_and_talking_shots():
+    from render.story import FALLBACK, story_to_spec
+    char = {"name": "M", "description": "x", "image_asset_id": "c"}
+    roles = {s["role"] for s in FALLBACK["shots"]}
+    assert {"hook", "reveal"} <= roles
+    spec = story_to_spec(FALLBACK, "s", ["p1"], character=char)
+    video = [s.id for s in spec.scenes if not s.source.ai_use_still]
+    assert video == ["s1", "s2", "s3", "s5"]                 # proof (s4) is a still with zoom
+    assert all(not s.source.ai_use_still for s in story_to_spec(FALLBACK, "s", ["p1"], animate="all").scenes)
+
+
+def test_preview_pays_for_no_video_and_final_remakes_draft_clips(tmp_path, monkeypatch):
+    import config, storage
+    for mod in (config, storage):
+        monkeypatch.setattr(mod, "LOCAL_MEDIA_DIR", tmp_path)
+    from render.reel import render_reel
+    from render.story import FALLBACK, story_to_spec
+    p = _mock_providers()
+    calls = []
+    real = p.video.image_to_video
+    p.video.resolution = "768P"
+    def spy(image, prompt, duration_s=5.0):
+        calls.append(p.video.resolution)
+        return real(image, prompt, duration_s=duration_s)
+    p.video.image_to_video = spy
+    spec = story_to_spec(FALLBACK, "s", [], voice=False)
+    spec.quality = "preview"
+    spec, _, _ = render_reel(spec, p)
+    assert calls == [] and all(s.source.ai_still_asset_id for s in spec.scenes)
+    spec.quality = "draft"
+    spec, _, _ = render_reel(spec, p)
+    assert calls == ["480P"] * 2 and p.video.resolution == "768P"        # only the hook and the reveal move
+    drafts = {s.id: s.source.ai_clip_asset_id for s in spec.scenes if s.source.ai_clip_asset_id}
+    next(s for s in spec.scenes if s.source.ai_clip_asset_id).source.keep_draft = True
+    spec.quality = "final"
+    spec, _, _ = render_reel(spec, p)
+    assert calls[2:] == ["768P"]                                        # the kept draft is not re-made
+    assert sum(1 for s in spec.scenes if s.source.ai_clip_asset_id in drafts.values()) == 1
+
+
+def test_at_most_two_talking_shots_and_the_cta_keeps_its_line():
+    import copy
+    from render.story import FALLBACK, story_to_spec
+    story = copy.deepcopy(FALLBACK)
+    for sh in story["shots"]:
+        sh["character"], sh["speaker"] = True, "character"
+    spec = story_to_spec(story, "s", ["p1"], character={"name": "M", "description": "x", "image_asset_id": "c"})
+    assert [s.id for s in spec.scenes if s.source.lip_sync] == ["s1", "s5"]

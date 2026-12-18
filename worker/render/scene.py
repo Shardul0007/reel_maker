@@ -7,6 +7,7 @@ with the concat demuxer without re-encoding.
 from __future__ import annotations
 
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -128,13 +129,31 @@ def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: 
     return asset_path(spec.shop_id, src.ai_still_asset_id)
 
 
+@contextmanager
+def _video_resolution(providers: Providers, resolution: str):
+    """Ask the video provider for this resolution for one call (fal_video reads self.resolution)."""
+    live = getattr(providers.video, "_live", providers.video)
+    old = getattr(live, "resolution", None)
+    if old is None:
+        yield
+        return
+    live.resolution = resolution
+    try:
+        yield
+    finally:
+        live.resolution = old
+
+
 def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
                     costs: list[ProviderResult]) -> Optional[Path]:
-    """Path to the AI clip, or None when the scene shows the still instead (owner's choice or video failed)."""
+    """Path to the AI clip, or None when the scene shows the still instead (owner's choice, preview, or failed)."""
     src = scene.source
     still = _ensure_ai_still(scene, spec, providers, costs)
-    if src.ai_use_still:
+    if src.ai_use_still or spec.quality == "preview":
         return None
+    want = "480P" if spec.quality == "draft" else "768P"
+    if src.ai_clip_asset_id and want == "768P" and src.ai_clip_resolution == "480P" and not src.keep_draft:
+        src.ai_clip_asset_id = src.ai_synced_clip_asset_id = None     # final: re-make the draft clip at 768P
     if not src.ai_clip_asset_id:
         motion = (src.ai_motion or "").rstrip(". ")
         if src.lip_sync and motion:
@@ -145,7 +164,8 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
         errors = []
         for _ in range(VIDEO_TRIES):
             try:
-                r = providers.video.image_to_video(still.read_bytes(), prompt, duration_s=clip_seconds(scene))
+                with _video_resolution(providers, want):
+                    r = providers.video.image_to_video(still.read_bytes(), prompt, duration_s=clip_seconds(scene))
             except BudgetExceeded:
                 raise  # out of money is not a failed video: stop the job
             except Exception as exc:  # provider down, timeout, moderation: try again, then use the still
@@ -153,6 +173,7 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
                 continue
             costs.append(r)
             src.ai_clip_asset_id = save_generated(spec.shop_id, r.data, "mp4")
+            src.ai_clip_resolution = want
             break
         else:
             src.ai_use_still = True
@@ -221,7 +242,7 @@ def _product_overlay(motion: str, w: int, h: int, duration: float) -> str:
     if motion == "float":      # slow up-and-down drift, about 1% of the height
         y = f"{base}+H*0.010*sin(2*PI*t/2.6)"
     elif motion == "rise":     # rises into place over 0.6 s, eased
-        y = f"{base}+H*0.18*pow(max(0\,1-t/0.6)\,3)"
+        y = f"{base}+H*0.18*pow(max(0\\,1-t/0.6)\\,3)"
     else:
         y = base
     return f"x=(W-w)/2:y={y}:eval=frame"

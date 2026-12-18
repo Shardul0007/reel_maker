@@ -31,6 +31,8 @@ ap.add_argument("--shots", type=int, default=5)
 ap.add_argument("--out", default="../output/story")
 ap.add_argument("--character", help="character.json from an earlier run (reuse the shop's character)")
 ap.add_argument("--no-character", action="store_true")
+ap.add_argument("--quality", default="final", choices=["preview", "draft", "final"])
+ap.add_argument("--animate", default="key", choices=["key", "all"], help="paid video on key shots only, or all")
 a = ap.parse_args()
 out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 p = get_providers()
@@ -50,7 +52,9 @@ story, _ = plan_story(p, shop, a.topic, a.festival, n_shots=a.shots, product_pho
 (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
 print("story:", story["title"], "|", story["concept"])
 ids = [storage.save_upload(shop_id, b, "png") for b in photos]
-spec = story_to_spec(story, shop_id, ids, brand=a.shop, brand_local=a.local, festival=a.festival, character=char)
+spec = story_to_spec(story, shop_id, ids, brand=a.shop, brand_local=a.local, festival=a.festival, character=char,
+                     animate=a.animate)
+spec.quality = a.quality
 music_costs = []
 spec = add_ai_music(spec, story.get("concept", ""), music_costs)   # fresh instrumental (Lyria 3), if a fal key is set
 spec, final, rep = render_reel(spec, p)

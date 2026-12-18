@@ -114,6 +114,16 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
   (`voice.style`) in each scene editor.
 
+**P0d. Cheaper reels: preview first, video only where it matters** (18 Dec 2026, Shardul; engine done)
+- `story_to_spec(..., animate="key")` (default): paid video only on the hook, the reveal and talking shots; the
+  other shots show their still with a slow zoom (`source.ai_use_still`). `animate="all"` animates every shot.
+- Reel `quality`: `preview` (no video, stills with zoom: about Rs 23 for a 5-shot reel), `draft` (video at 480P,
+  $0.025/s) or `final` (768P, $0.04/s). Final re-makes 480P draft clips unless `source.keep_draft` is true.
+- App flow: show the **preview** first (owner fixes the story, text and stills cheaply: Rs 3.6 a still), then
+  "Video banao" renders **final**. Offer **draft** only when the owner wants to check the motion first; after a
+  draft, each shot gets "Ye theek hai" (keep_draft, no extra cost) or "HD mein banao" (re-make at 768P, the new
+  take can differ a little). Per shot, "Video banao" / "Photo hi theek hai" toggles `ai_use_still`.
+
 **P0c. Lip sync for the character's lines** (18 Dec 2026, Shardul; engine done, tested live: about Rs 21 a talking
 shot including its new first frame and clip; the lip sync itself about Rs 2)
 - The story planner returns `speaker` per shot (`character`, `narrator`, `other`). When the character speaks on

@@ -52,6 +52,8 @@ STORY_SCHEMA = {
 }
 
 # The image model drifts to Western shops and people unless told; the shops are in Delhi.
+VIDEO_ROLES = ("hook", "reveal")
+MAX_TALKING = 2
 SPEAKING = (". Chest-up medium close-up of her facing the camera and talking, face fully visible in the upper half "
             "of the frame, nothing covering her mouth; keep the lower third of the frame simple")
 INDIA = ". Set in Delhi, India: an Indian shop or home, any people are Indian."
@@ -108,19 +110,26 @@ def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None
 def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_id: str = "story",
                   brand: Optional[str] = None, brand_local: Optional[str] = None,
                   festival: Optional[str] = None, voice: bool = True,
-                  character: Optional[dict] = None) -> ReelSpec:
+                  character: Optional[dict] = None, animate: str = "key") -> ReelSpec:
     """One AI scene per shot. Product shots are staged with the owner's photos (rotating through them)."""
     scenes = []
     k = 0
+    talking = 0   # at most MAX_TALKING lip-synced shots, the cta always allowed (each needs paid video)
     for i, shot in enumerate(story["shots"][:6]):
         product = bool(shot.get("product")) and product_asset_ids
         src = {"ai_prompt": shot["first_frame"].rstrip(". ") + INDIA,
                "ai_motion": f"{shot.get('camera', '').strip()}; {shot.get('action', '').strip()}".strip("; ")}
         if character and shot.get("character"):
             src["with_character"] = True
-            src["lip_sync"] = shot.get("speaker") == "character" and bool(shot.get("voice")) and voice
+            src["lip_sync"] = (shot.get("speaker") == "character" and bool(shot.get("voice")) and voice
+                               and (talking < MAX_TALKING - 1 or shot.get("role") == "cta"))
+            talking += bool(src["lip_sync"])
             if src["lip_sync"]:   # framing that lip sync needs (and the text sits in the lower third)
                 src["ai_prompt"] = src["ai_prompt"].rstrip(". ") + SPEAKING
+        # Paid video only where motion matters most (animate="key"): the hook, the reveal and talking shots.
+        # The rest show their still with a slow zoom (free); the owner can tap "Video banao" on any of them.
+        if animate == "key" and shot.get("role") not in VIDEO_ROLES and not src.get("lip_sync"):
+            src["ai_use_still"] = True
         if product:
             src.update(product_asset_id=product_asset_ids[k % len(product_asset_ids)], product_mode="staged")
             k += 1

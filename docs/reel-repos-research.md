@@ -22,7 +22,7 @@ Best-effort, not exhaustive. Repos with very few stars are one-person projects: 
 Story planner, character reference, per-scene caching (only changed scenes re-render), still-with-zoom fallback
 when video fails, music under the voice, lip sync on character lines (chest-up framing, text in the lower third).
 
-## Ideas not built yet, best first
+## Ideas, best first (2 and 3 built on 18 Dec 2026: reel `quality` and `animate="key"`)
 
 1. **Two first-frame candidates per shot, Gemini picks** (about Rs 3.6 more per shot, saves paid video retakes).
 2. **480p draft, 768p final**: Turbo is $0.025/s at 480p against $0.04/s at 768p. Owner approves the draft, only

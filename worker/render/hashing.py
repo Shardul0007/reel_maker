@@ -22,6 +22,7 @@ def scene_hash(scene: Scene, spec: ReelSpec) -> str:
         "transition": scene.transition,
         "format": spec.format.model_dump(),
         "text_style": spec.text_style,
+        "quality": spec.quality if scene.type == "ai_shot" else None,
         "brand": [spec.brand_name, spec.brand_local],
         "character": (spec.character or {}).get("image_asset_id") if scene.source.with_character else None,
         "captions": CAPTIONS_VERSION,                       # new caption look -> re-render
