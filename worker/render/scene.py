@@ -29,6 +29,11 @@ MOTION_PROMPT = ("{prompt}. Slow gentle camera push-in, subtle natural motion. E
 # With the product on top, the AI background needs room for it: an empty surface, nothing placed on it.
 PRODUCT_STAGE = (" An empty display surface or soft backdrop in the centre and lower half of the frame, nothing "
                  "placed on it, shallow depth of field, room for a product to be placed later.")
+# Story shots move for real: the shot's own camera move and action (render/story.py). Only the product's design
+# is protected; everything else may move.
+STORY_MOTION = ("{motion}. Cinematic, smooth and continuous motion from the first frame, natural physics, realistic "
+                "detail. Keep the product's design, colours and embroidery exactly as in the first frame. No text, "
+                "no logos, no captions.")
 CLIP_MIN_S, CLIP_MAX_S = 2.0, 15.0  # what H3 Max Turbo accepts
 VIDEO_TRIES = 2                     # then the scene falls back to the still with a slow zoom
 
@@ -100,6 +105,13 @@ def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: 
     if not src.ai_prompt:
         raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
     if not src.ai_still_asset_id:
+        if src.product_asset_id and src.product_mode == "staged":   # the product inside the scene
+            from providers.stage import stage_product
+            r = stage_product(providers, asset_path(spec.shop_id, src.product_asset_id).read_bytes(), src.ai_prompt)
+            costs.append(r)
+            src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
+            src.ai_clip_asset_id = None
+            return asset_path(spec.shop_id, src.ai_still_asset_id)
         stage = PRODUCT_STAGE if src.product_asset_id else ""
         r = providers.image.generate_background(src.ai_prompt.rstrip('. ') + '.' + stage, aspect="9:16")
         costs.append(r)
@@ -116,7 +128,8 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
     if src.ai_use_still:
         return None
     if not src.ai_clip_asset_id:
-        prompt = MOTION_PROMPT.format(prompt=src.ai_prompt.rstrip(". "))
+        prompt = (STORY_MOTION.format(motion=src.ai_motion.rstrip(". ")) if src.ai_motion
+                  else MOTION_PROMPT.format(prompt=src.ai_prompt.rstrip(". ")))
         errors = []
         for _ in range(VIDEO_TRIES):
             try:
@@ -139,7 +152,7 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
 def _ensure_product(scene: Scene, spec: ReelSpec, h: int) -> Optional[Path]:
     """The owner's product, cut out (original pixels, only scaled) with a soft shadow, as a cached PNG."""
     src = scene.source
-    if scene.type != "ai_shot" or not src.product_asset_id:
+    if scene.type != "ai_shot" or not src.product_asset_id or src.product_mode == "staged":
         return None
     if src.product_cutout_asset_id and asset_path(spec.shop_id, src.product_cutout_asset_id).exists():
         return asset_path(spec.shop_id, src.product_cutout_asset_id)

@@ -27,6 +27,10 @@ class SceneSource(BaseModel):
     product_cutout_asset_id: Optional[str] = None   # cached cut-out PNG (engine fills it)
     product_motion: Literal["float", "rise", "still"] = "float"
     product_scale: float = Field(0.62, ge=0.3, le=0.9)   # product height as a share of the frame height
+    # "staged": Nano Banana puts the product INTO the scene (AI-enhanced, design kept faithful; golden rule 1 as
+    # changed 18 Dec 2026), then the video model animates it. "overlay": the cut-out is laid over the AI video.
+    product_mode: Literal["overlay", "staged"] = "overlay"
+    ai_motion: Optional[str] = None   # the shot's camera and action for the video model (story shots); None = gentle
 
 
 Font = Literal["baloo", "rozha", "mukta"]

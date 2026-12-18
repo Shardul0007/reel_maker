@@ -47,7 +47,7 @@ docs/       Everything we decided.
 
 ## Golden rules (do not break these)
 
-1. **Never regenerate product pixels.** Cut the product out (BiRefNet), generate only the background (Nano Banana 3), paste the original product back on top. AI video never shows the product.
+1. **The product must look its best and stay recognisable.** (Changed 18 Dec 2026, Shardul's decision; was "never regenerate product pixels".) The AI may stage and re-draw the product inside fresh scenes (Nano Banana 3 with the product photo, then the video model), but its design stays faithful: same item, cut, colours, pattern and embroidery (`worker/providers/stage.py`). The cut-out overlay (original pixels) stays available as `product_mode: "overlay"`.
 2. **API keys live only on the server** (the worker's `.env`). The browser never calls a model. Never commit `.env`.
 3. **Prices and discounts come only from the owner.** AI may suggest an offer; nothing with a price is published until she confirms it.
 4. **Log the cost of every model call** in the `costs` table. Each shop has a monthly limit (`MONTHLY_COST_LIMIT_INR`) and 3 free redos per item.

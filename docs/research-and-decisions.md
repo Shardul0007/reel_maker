@@ -137,7 +137,7 @@ Don't train a model: model APIs cost less than a rupee for a reel made from the 
 | Cutting, text overlays, subtitles | FFmpeg (free) or [Remotion](https://www.remotion.dev/pricing) (free for teams of up to 3); [Shotstack](https://shotstack.io/pricing/) as hosted backup | Free; Shotstack $0.20 per render minute | Rendering is the main server cost |
 | One account for image and video models | [fal.ai](https://fal.ai/pricing) | Per model | Log the model and cost of every job |
 
-**Rule for every output**: the product is never regenerated. AI changes background, light and layout only, and the owner sees the original and the AI version side by side before posting.
+**Rule for every output** (changed 18 Dec 2026, see CLAUDE.md golden rule 1: AI may now stage and enhance the product, design kept faithful). Original rule: the product is never regenerated. AI changes background, light and layout only, and the owner sees the original and the AI version side by side before posting.
 
 **App stack (my recommendation, not part of the research)**: an Android-first app in Flutter or React Native; Supabase for database, PostGIS radius search, login and file storage; one small worker on Google Cloud Run running FFmpeg; WhatsApp for reminders.
 
