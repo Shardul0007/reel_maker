@@ -56,6 +56,7 @@ LOOKS = {
     "box": Look("Baloo 2 ExtraBold", "1A1A1A", "C2185B", "FFFFFF", 0.28, 0.0, box="FFFFFF", anim="pop"),
     "festive": Look("Rozha One", "FFD86B", "FFFFFF", "5A0B0B", 0.09, 0.06),
     "karaoke": Look("Baloo 2 ExtraBold", "FFFFFF", "FFD400", "000000", 0.10, 0.04, anim="words"),
+    "poster": Look("Baloo 2 ExtraBold", "FFFFFF", "FFD23F", "2A0A0A", 0.075, 0.07),   # drawn by render/poster.py
     "clean": Look("Mukta ExtraBold", "FFFFFF", "FFE082", "000000", 0.03, 0.06, anim="fade"),
 }
 

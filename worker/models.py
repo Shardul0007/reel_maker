@@ -21,6 +21,12 @@ class SceneSource(BaseModel):
     ai_still_asset_id: Optional[str] = None
     ai_clip_asset_id: Optional[str] = None
     ai_use_still: bool = False  # ai_shot: show the still with a slow zoom instead of paying for video
+    # ai_shot with the real product on top (golden rule 1): the AI makes only the moving background; the owner's
+    # product photo is cut out and laid over it with its original pixels (float, rise or still), with a shadow.
+    product_asset_id: Optional[str] = None
+    product_cutout_asset_id: Optional[str] = None   # cached cut-out PNG (engine fills it)
+    product_motion: Literal["float", "rise", "still"] = "float"
+    product_scale: float = Field(0.62, ge=0.3, le=0.9)   # product height as a share of the frame height
 
 
 Font = Literal["baloo", "rozha", "mukta"]
@@ -121,6 +127,8 @@ class ReelSpec(BaseModel):
     voice: ReelVoice = Field(default_factory=ReelVoice)
     music: ReelMusic = Field(default_factory=ReelMusic)
     text_style: str = "bold_center"
+    brand_name: Optional[str] = None     # shown in the poster look's brand tab (shop name)
+    brand_local: Optional[str] = None    # the shop name in the local script, e.g. "गुप्ता बुटीक"
     version: int = 1
     scenes: list[Scene] = Field(default_factory=list)
 
@@ -139,11 +147,16 @@ DEMO_EDIT_FIELDS = {
     # added 18 Dec 2026: the full look of the scene's text, and the voice language
     "text.style", "text.font", "text.scale", "text.color", "text.highlight_color", "text.outline_color",
     "text.box_color", "text.x", "text.y", "text.angle", "text.animation", "voice.language",
+    # AI scene with the real product on top
+    "source.product_asset_id", "source.product_motion", "source.product_scale",
 }
 EDIT_FIELDS = DEMO_EDIT_FIELDS
 
 # What each editable field takes: for the AI edit prompt and the app's customize panel.
 EDIT_FIELD_HELP = {
+    "source.product_asset_id": "AI scene: the owner's product photo to show on top of the AI video (original pixels)",
+    "source.product_motion": "float, rise or still: how the product moves over the AI video",
+    "source.product_scale": "0.3 to 0.9: product height as a share of the screen",
     "text.content": "on-screen text; markup: *key word*, small label | headline, [[offer sticker]] (owner-confirmed only)",
     "text.size": "s, m or l",
     "text.position": "top, center or bottom (ignored when x and y are set)",
@@ -191,6 +204,8 @@ def apply_patch(spec: ReelSpec, patch: SmartEditPatch, allowed: set[str] = DEMO_
         for part in parts[:-1]:
             obj = getattr(obj, part)
         setattr(obj, parts[-1], change.value)
+        if change.field in ("source.product_asset_id", "source.product_scale"):
+            scene.source.product_cutout_asset_id = None   # cut out again at the new size
         if change.field in ("voice.line", "voice.language"):
             scene.voice.audio_asset_id = None      # voice must be regenerated
             scene.voice.audio_duration_s = None

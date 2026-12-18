@@ -1,0 +1,21 @@
+{
+  "_about": "Background prompts for AI scenes with the real product on top (render/plan.py). The AI image and video show only the setting; the product photo is laid over it with its original pixels. Edit by hand. Keys: festival ids from data/festivals, then shop categories, then 'default'. No people, no text, no product in these prompts.",
+  "festival": {
+    "diwali": ["warm boutique counter covered in glowing clay diyas and marigold garlands, golden fairy-light bokeh, evening",
+               "rangoli of flower petals on a polished floor, rows of flickering diyas, soft golden haze"],
+    "karwa-chauth": ["moonlit terrace with a decorated sieve and brass thali, soft red drapes, warm candles"],
+    "wedding": ["mandap with cascading jasmine and marigold strings, soft pink and gold lights, petals drifting"],
+    "holi": ["soft clouds of pastel colour powder drifting in sunlight over a white marble floor"],
+    "rakhi": ["silk cloth with scattered rakhis and rose petals in soft morning light"]
+  },
+  "category": {
+    "boutique": ["elegant boutique interior with stacked silk sarees in jewel colours, soft spotlight, gentle dust in the light",
+                 "draped maroon and gold silk fabric moving gently, warm studio light"],
+    "jeweller": ["black velvet display with a soft spotlight and slow-moving light sparkles, luxury mood"],
+    "sweets": ["brass trays and silver foil glinting on a wooden counter, warm festive light, steam rising"],
+    "cafe": ["cosy cafe corner with warm pendant lights, steam rising from a cup in the background, rain on the window"],
+    "salon": ["calm salon with soft mirrors, warm bulbs and gentle bokeh, plants by the window"]
+  },
+  "default": ["clean studio backdrop with a soft warm gradient and floating light particles",
+              "softly lit shop counter with gentle bokeh lights in the background"]
+}

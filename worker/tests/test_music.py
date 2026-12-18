@@ -68,3 +68,15 @@ def test_finish_plan_sets_style_music_and_ig_songs():
     assert out.text_style == "festive" and out.music.mood == "festive"
     assert [s["song"] for s in out.music.instagram_audio] == ["Some Diwali song", "Another song"]
     assert out.music.instagram_audio[0]["search"] == "Some Diwali song"
+
+
+def test_finish_plan_adds_ai_video_with_the_product_on_top():
+    from render.plan import add_ai_video
+    sp = spec(scenes=[{"id": f"s{i}", "type": "photo_zoom", "duration_s": 3.0, "source": {"asset_id": f"p{i}"},
+                       "text": {"content": "x"}} for i in range(1, 5)], festival_id="diwali")
+    out = add_ai_video(sp, "Blouse boutique", target=2)
+    ai = [s for s in out.scenes if s.type == "ai_shot"]
+    assert [s.id for s in ai] == ["s1", "s4"]                  # the hook and the last scene
+    assert ai[0].source.product_asset_id == "p1" and ai[0].source.product_motion == "rise"
+    assert "diya" in ai[0].source.ai_prompt and ai[0].text.position == "top"
+    assert add_ai_video(out, target=2) == out                  # already has 2: unchanged

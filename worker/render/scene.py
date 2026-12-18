@@ -17,6 +17,7 @@ from storage import asset_path, save_generated
 
 from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
+from .poster import poster_ass
 from .captions import ass_filter, build_ass, look_for, sfx_cues, spoken_words
 from .sfx import sfx_inputs_and_graph
 from .words import word_timings
@@ -25,6 +26,9 @@ ZOOM = 0.12  # how far photo scenes zoom or pan
 # Gentle motion only (docs/video-model-test.md): fine detail is redrawn when the camera moves a lot.
 MOTION_PROMPT = ("{prompt}. Slow gentle camera push-in, subtle natural motion. Everything else stays still "
                  "and unchanged. No new objects appear. No people. No text.")
+# With the product on top, the AI background needs room for it: an empty surface, nothing placed on it.
+PRODUCT_STAGE = (" An empty display surface or soft backdrop in the centre and lower half of the frame, nothing "
+                 "placed on it, shallow depth of field, room for a product to be placed later.")
 CLIP_MIN_S, CLIP_MAX_S = 2.0, 15.0  # what H3 Max Turbo accepts
 VIDEO_TRIES = 2                     # then the scene falls back to the still with a slow zoom
 
@@ -96,7 +100,8 @@ def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: 
     if not src.ai_prompt:
         raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
     if not src.ai_still_asset_id:
-        r = providers.image.generate_background(src.ai_prompt, aspect="9:16")
+        stage = PRODUCT_STAGE if src.product_asset_id else ""
+        r = providers.image.generate_background(src.ai_prompt.rstrip('. ') + '.' + stage, aspect="9:16")
         costs.append(r)
         src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
         src.ai_clip_asset_id = None
@@ -129,6 +134,39 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
             scene.render.error = "video failed, showing the still instead: " + " | ".join(errors)
             return None
     return asset_path(spec.shop_id, src.ai_clip_asset_id)
+
+
+def _ensure_product(scene: Scene, spec: ReelSpec, h: int) -> Optional[Path]:
+    """The owner's product, cut out (original pixels, only scaled) with a soft shadow, as a cached PNG."""
+    src = scene.source
+    if scene.type != "ai_shot" or not src.product_asset_id:
+        return None
+    if src.product_cutout_asset_id and asset_path(spec.shop_id, src.product_cutout_asset_id).exists():
+        return asset_path(spec.shop_id, src.product_cutout_asset_id)
+    from PIL import Image
+    from .post import _png, _shadow, cut_out
+    product, _ = cut_out(asset_path(spec.shop_id, src.product_asset_id).read_bytes())
+    target_h = int(h * src.product_scale)
+    k = min(target_h / product.height, spec.format.width * 0.86 / product.width)
+    product = product.resize((max(1, int(product.width * k)), max(1, int(product.height * k))), Image.LANCZOS)
+    shadow = _shadow(product)                      # product.size + 40 px on each side
+    canvas = Image.new("RGBA", shadow.size, (0, 0, 0, 0))
+    canvas.alpha_composite(shadow, (6, 16))
+    canvas.alpha_composite(product, (40, 40))
+    src.product_cutout_asset_id = save_generated(spec.shop_id, _png(canvas), "png")
+    return asset_path(spec.shop_id, src.product_cutout_asset_id)
+
+
+def _product_overlay(motion: str, w: int, h: int, duration: float) -> str:
+    """overlay= options: centred, resting a little above Instagram's caption area, with gentle motion."""
+    base = f"(H*0.86-h)"
+    if motion == "float":      # slow up-and-down drift, about 1% of the height
+        y = f"{base}+H*0.010*sin(2*PI*t/2.6)"
+    elif motion == "rise":     # rises into place over 0.6 s, eased
+        y = f"{base}+H*0.18*pow(max(0\,1-t/0.6)\,3)"
+    else:
+        y = base
+    return f"x=(W-w)/2:y={y}:eval=frame"
 
 
 def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
@@ -176,11 +214,21 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             vchain = f"{tone}{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
         if scene.transition == "fade":
             vchain += ",fade=t=in:st=0:d=0.3"
+        product = _ensure_product(scene, spec, h)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
-            graph = [f"[0:v]{vchain}[v0]"]
+            graph = [f"[0:v]{vchain}[vb]"]
             next_input = 1
+            if product:   # the real product over the AI background (golden rule 1: its pixels are never regenerated)
+                inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(product)]
+                fade = ",fade=t=in:st=0:d=0.35:alpha=1" if scene.source.product_motion == "rise" else ""
+                graph.append(f"[{next_input}:v]format=rgba{fade}[prod]")
+                graph.append(f"[vb][prod]overlay={_product_overlay(scene.source.product_motion, w, h, duration)}"
+                             f":shortest=1[v0]")
+                next_input += 1
+            else:
+                graph.append("[vb]null[v0]")
 
             # --- text: ASS captions drawn by libass (animated, Hindi shaped by HarfBuzz) ---
             tags = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
@@ -191,7 +239,12 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             times = (word_timings(spoken_words(spoken), voice_path, scene.voice.audio_asset_id, providers, costs,
                                   voice_language(scene, spec))
                      if spoken else None)
-            if text or spoken:
+            if text and style == "poster" and not spoken:     # layered ad design (render/poster.py)
+                ass = tmpdir / "text.ass"
+                ass.write_text(poster_ass(text, w, h, duration, brand=spec.brand_name, brand_local=spec.brand_local,
+                                          scale=float(scene.text.scale or 1.0), dim_top=0.42), encoding="utf-8")
+                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
+            elif text or spoken:
                 ass = tmpdir / "text.ass"
                 ass.write_text(build_ass(text, w, h, duration, scene.text.size, scene.text.position,
                                          spec.text_style, voice_s=scene.voice.audio_duration_s,

@@ -31,3 +31,15 @@ def test_every_style_builds_and_old_names_still_work():
 def test_sfx_cues():
     assert sfx_cues("इस दिवाली [[20% OFF]]", "pop", hook=True) == [(0.0, "whoosh"), (0.05, "pop"), (0.3, "pop")]
     assert sfx_cues("words only", "karaoke", hook=False) == []
+
+
+def test_poster_layout_has_every_layer():
+    from render.poster import poster_ass, split_poster
+    assert split_poster("Diwali Special | Is Diwali *Alag* Dikho | Haath ki zari") == \
+        ("Diwali Special", "Is Diwali *Alag* Dikho", "Haath ki zari")
+    assert split_poster("Sirf headline") == (None, "Sirf headline", None)
+    doc = poster_ass("Diwali Special | Is Diwali *Alag* Dikho | Haath ki zari", 1080, 1350, 1.0,
+                     brand="Gupta Boutique", brand_local="गुप्ता बुटीक", still=True)
+    for part in (",Brand,", ",Kick,", ",Head,", ",Sub,", "Gupta Boutique", "गुप्ता बुटीक", "Haath ki zari"):
+        assert part in doc
+    assert "\\fscx40" not in doc            # a still poster has no pop animation
