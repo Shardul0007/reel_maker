@@ -38,7 +38,8 @@ Everything that talks to outside services, plus the screens.
   - the job runner (`worker/jobs.py`) runs `scene_ai_still`, `scene_render` and `reel_render` on Supabase or a local store, with a monthly-limit check and a `costs` row per paid call;
   - a reel with the real Turbo clip renders through the runner (`scripts/demo_real_clips.py`);
   - 13 tests pass.
-  Left: real Sarvam voice in a reel (needs partner's P2), live Supabase run (URL and keys missing from `.env`), then the pull request to `main`.
+  Live Supabase run passed the same day (`scripts/supabase_check.py`: job, reel, assets, version, costs and the monthly limit, then cleanup).
+  Left: real Sarvam voice in a reel (needs partner's P2), then the pull request to `main`.
 
 ## Seven days
 

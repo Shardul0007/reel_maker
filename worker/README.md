@@ -39,6 +39,7 @@ cd worker
 python scripts/demo_render.py --frames                     # sample photo and video are generated
 python scripts/demo_render.py --photos ../shop/photos --videos ../shop/videos --music ../data/music/track.mp3
 python scripts/demo_real_clips.py                          # reel through the job runner with real H3 Max Turbo clips (no spend)
+python scripts/supabase_check.py                           # job runner against real Supabase, then cleans up (no spend)
 python scripts/video_bakeoff.py estimate                   # video model test; `run` spends fal credit
 python -m pytest -q                                        # 13 tests, about 8 s, never call a paid API
 ```
