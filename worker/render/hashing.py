@@ -5,6 +5,7 @@ import hashlib
 import json
 
 from models import ReelSpec, Scene
+from .captions import CAPTIONS_VERSION
 
 
 def scene_hash(scene: Scene, spec: ReelSpec) -> str:
@@ -18,6 +19,8 @@ def scene_hash(scene: Scene, spec: ReelSpec) -> str:
         "transition": scene.transition,
         "format": spec.format.model_dump(),
         "text_style": spec.text_style,
+        "captions": CAPTIONS_VERSION,                       # new caption look -> re-render
+        "hook": bool(spec.scenes) and spec.scenes[0].id == scene.id,   # first scene gets the punch-in
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

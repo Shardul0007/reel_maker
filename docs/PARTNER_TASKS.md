@@ -8,6 +8,14 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - Branch `shardul/video-engine` (not merged yet): Shardul's finished video engine: Hindi text overlays, scene rendering, reel joining with music, single-scene re-render, posts with the original product pasted back. It will be merged into `main` later. **Do not edit `worker/render/` or `worker/jobs.py`**: those are Shardul's.
 - Your parts are stubs marked `TODO(partner)` in the code (list below).
 
+## Partner status (18 Dec 2026, branch `partner/build`)
+
+- **Done and tested in mock mode + live Supabase:** all providers, all AI tasks, `worker/ai_jobs.py` (shop_memory, ideas_generate, post_generate, reel_plan), worker endpoints, Supabase Storage (replaces R2), and the whole app (`app/README.md`). An end-to-end run through the app's API (upload → voice note → memory → ideas → post → reel plan → AI still → render → smart edit → re-render of one scene → undo) passed against the live Supabase project with mock AI.
+- **Checked live (18 Dec 2026, about ₹10.6 in all):** Gemini text (voice summary, ideas, smart edit), Supabase tables and Storage, Sarvam Bulbul v4 Flash TTS (`shubh_enhi_ads`, 4.4 s line in 1.1 s, ₹0.15) and Saaras v4 STT (exact transcript, ₹0.04), Nano Banana 3 9:16 still (7.8 s, ₹3.37), H3 Max Turbo 480P 3 s clip from that still (13 s, ₹6.90).
+- **Your .env:** `FAL_VIDEO_MODEL` must be `minimax/h3-max-turbo/image-to-video` (an old Hailuo value makes every AI clip fail). MiniMax H3 (fallback) needs at least 5 s; the provider asks for that and the engine trims.
+- **Merged Shardul's styles and talking captions (18 Dec 2026):** `SarvamSTT.word_times` done (Saaras v4, `timestamp_granularity=word`, returns `[{text, start, end}]`; not yet called live); `reel_plan` now asks Gemini for `text_style` + `style_reason` and falls back to `render/styles.choose_style`; prompts use the `*word*` / `kicker | headline` markup and the hook rule; AI-written `[[...]]` stickers are stripped at plan time and any sticker in a smart edit needs owner confirmation; **P4b style picker done** (reel screen, AI pick first as "AI ka sujhav", `reel_render` with `text_style`).
+- **For Shardul:** (1) On Linux the default font has no Latin letters, so English text renders as boxes; `FONT_FILE=/usr/share/fonts/truetype/freefont/FreeSansBold.ttf` fixes it on Ubuntu, but a bundled font in `fonts/` (both scripts) would fix it everywhere. With FreeSans the space between two Hindi words is dropped ("नया लुक" → "नयालुक"). (2) `scene_ai_still` sends the scene's `ai_prompt` as is; the still template in `prompts/background.md` ("Vertical 9:16 photo: …, no faces, no text") is not applied yet. (3) `jobs.run_job` takes `shop_id` from the job row or payload; the app always sets `jobs.shop_id`.
+
 ## Current work split (18 Dec 2026)
 
 **Read this section first.** It replaces the day-by-day plan below wherever they differ.
@@ -20,7 +28,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 | fal (video) | working | About $9 left after the $1 model test. Set `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` |
 | Sarvam | key set | `SARVAM_TTS_SPEAKER` is still `PLACEHOLDER`: pick a stock Hindi voice |
 | Supabase | working | Tables created from `db/schema.sql`; the job runner passed a live check (`scripts/supabase_check.py`) |
-| Cloudflare R2 | coming | Until it is set, files stay in `LOCAL_MEDIA_DIR`; nothing breaks |
+| File storage | Supabase Storage | Replaced Cloudflare R2 on 18 Dec 2026 (R2 would not take an Indian card). `STORAGE_BACKEND=supabase`, bucket `reel-maker-media` (private) |
 | Pika | none | Optional (P5) |
 
 ### Video model: decided
@@ -66,7 +74,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 - On tap: insert a `reel_render` job with `payload: {reel_id, text_style: "<id>"}`. It takes about 5 s and costs nothing (only text is redrawn). Show the new reel when the job is done.
 - Owner can still edit each scene's text as before (smart edit); the style applies to the whole reel.
 
-**P5. Uploads to R2** (when the Cloudflare key arrives). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in R2 mode, and app uploads with presigned URLs. Keep the local mode working.
+**P5. Uploads to Supabase Storage** (replaces R2). `worker/storage.py`: `put`, `fetch_to_local` and `public_url` in Supabase mode, and app uploads with signed upload URLs. Keep the local mode working.
 
 **P6 (optional). Pika test.** Add `PIKA_API_KEY` and run `python scripts/video_bakeoff.py run --models pika` from `worker/` ($0.20). Switch only if it clearly beats Turbo.
 
@@ -122,50 +130,50 @@ For P3 (prompts), please have Gemini write scene text with this markup. Details:
 - [ ] Google AI Studio: create an API key; add billing to the project (about ₹500) so Nano Banana 3 works. Indian cards: turn on international and online transactions. Set a ₹500 budget alert.
 - [ ] fal.ai: sign up, add $10 credit, create a key. Model: H3 Max Turbo, https://fal.ai/models/minimax/h3-max-turbo/image-to-video ($0.04 per second at 768p).
 - [ ] Sarvam: sign up, add about ₹200, create a key; pick a stock Hindi voice for `SARVAM_TTS_SPEAKER`.
-- [ ] Supabase: create a project; run `db/schema.sql` in the SQL editor.
-- [ ] Cloudflare R2: create bucket `reel-maker-media` and an API token.
+- [x] Supabase: create a project; run `db/schema.sql` in the SQL editor.
+- [x] ~~Cloudflare R2~~ Supabase Storage: private bucket `reel-maker-media` (the worker creates it: `storage.ensure_bucket()`).
 - [ ] Copy `.env.example` to `.env` and fill in everything.
-- [ ] Next.js app shell in `app/` (command and screen list in `app/README.md`) with upload to R2 via presigned URLs.
+- [x] Next.js app shell in `app/` (command and screen list in `app/README.md`) with upload to Supabase Storage via signed upload URLs.
 
-Done when: `GET http://localhost:8000/health` shows your providers as `live`, and a photo uploaded from the app lands in R2.
+Done when: `GET http://localhost:8000/health` shows your providers as `live`, and a photo uploaded from the app lands in the storage bucket.
 
 ### Day 2: voice in and out
 
-- [ ] `worker/providers/sarvam.py`: `SarvamSTT.transcribe` and `SarvamTTS.synthesize` (returns WAV bytes and cost in rupees).
-- [ ] `worker/ai/tasks.py`: `voice_summary` using `prompts/voice_summary.md`.
-- [ ] `worker/main.py`: `POST /ai/voice-note` (transcribe → summarise → read back with TTS).
-- [ ] App: voice note recorder, summary screen with play button, Sahi hai / Badlo buttons.
-- [ ] `ai/tasks.py`: `shop_memory` using `prompts/shop_memory.md` (Gemini reads photos and videos).
+- [x] `worker/providers/sarvam.py`: `SarvamSTT.transcribe` and `SarvamTTS.synthesize` (returns WAV bytes and cost in rupees). Saaras v4, Bulbul v4 Flash; checked live 18 Dec 2026.
+- [x] `worker/ai/tasks.py`: `voice_summary` using `prompts/voice_summary.md`.
+- [x] `worker/main.py`: `POST /ai/voice-note` (transcribe → summarise → read back with TTS).
+- [x] App: voice note recorder, summary screen with play button, Sahi hai / Badlo buttons.
+- [x] `ai/tasks.py`: `shop_memory` using `prompts/shop_memory.md` (Gemini reads photos and videos). Photos shrunk to 1024 px, videos to 360p/10 fps/30 s before upload; **live check with real photos pending**.
 
 Done when: the owner speaks, hears "Maine samjha: …" back, and taps Sahi hai.
 
 ### Day 3: images and ideas
 
-- [ ] `worker/providers/gemini.py`: `GeminiText.generate_json` (JSON output with schema) and `NanoBanana3.generate_background` (1K, aspect 4:5 or 9:16, thinking minimal).
-- [ ] `ai/tasks.py`: `weekly_ideas` (the mediator: festivals in the next 14 days for the shop's region from `data/festivals.json`, active templates from `data/trend_templates.json`, `prompts/ideas_mediator.md`) and `caption`.
-- [ ] App: ideas board and post screen.
+- [x] `worker/providers/gemini.py`: `GeminiText.generate_json` (JSON output with schema) and `NanoBanana3.generate_background` (1K, aspect 4:5 or 9:16, thinking minimal). Both checked live 18 Dec 2026.
+- [x] `ai/tasks.py`: `weekly_ideas` (the mediator: festivals in the next 14 days for the shop's region from `data/festivals.json`, active templates from `data/trend_templates.json`, `prompts/ideas_mediator.md`) and `caption`.
+- [x] App: ideas board and post screen.
 
 Done when: the ideas board shows 5 post ideas and 2 reel ideas tied to festivals, and a post can be generated.
 
 ### Day 4: video
 
-- [ ] `worker/providers/fal_video.py`: `FalVideo.image_to_video` (see "Video work split" above).
-- [ ] `ai/tasks.py`: `reel_script` using `prompts/reel_script.md` (output must parse as `models.Scene`).
-- [ ] App: reel plan screen with scene cards (type, text, voice line, preview frame or AI still), reorder, add, delete, Render.
+- [x] `worker/providers/fal_video.py`: `FalVideo.image_to_video` (see "Video work split" above). Checked live 18 Dec 2026: 480P 3 s clip in 13 s ($0.075).
+- [x] `ai/tasks.py`: `reel_script` using `prompts/reel_script.md` (output must parse as `models.Scene`).
+- [x] App: reel plan screen with scene cards (type, text, voice line, preview frame or AI still), reorder, add, delete, Render.
 
 Done when: a 4-scene reel renders end to end from the app.
 
 ### Day 5: smart edit
 
-- [ ] `ai/tasks.py`: `smart_edit` using `prompts/smart_edit.md` (returns a patch with only the allowed fields).
-- [ ] `worker/main.py`: `POST /ai/smart-edit`.
-- [ ] App: scene editor plus smart edit box (type or hold to speak); show the change and its cost before applying.
+- [x] `ai/tasks.py`: `smart_edit` using `prompts/smart_edit.md` (returns a patch with only the allowed fields).
+- [x] `worker/main.py`: `POST /ai/smart-edit`.
+- [x] App: scene editor plus smart edit box (type or hold to speak); show the change and its cost before applying.
 
 Done when: typing "text bada karo" re-renders only that scene.
 
 ### Day 6 and 7
 
-- [ ] App: "My content" list with posted tick, download and share.
+- [x] App: "My content" list with posted tick, download and share.
 - [ ] Run everything on the test shop; make demo posts; fix bugs.
 - [ ] Verify the festival dates marked `"verify": true` in `data/festivals.json`; add next week's trend templates.
 
@@ -178,7 +186,7 @@ Done when: typing "text bada karo" re-renders only that scene.
 | `worker/providers/sarvam.py` | `SarvamSTT.transcribe`, `SarvamTTS.synthesize` |
 | `worker/ai/tasks.py` | `shop_memory`, `voice_summary`, `weekly_ideas`, `caption`, `reel_script`, `smart_edit` |
 | `worker/main.py` | `/ai/voice-note`, `/ai/smart-edit`, `/ai/caption`, `/tts/preview` |
-| `worker/storage.py` | R2 upload, download and lookup of `assets.storage_key` |
+| `worker/storage.py` | Supabase Storage upload, download and lookup of `assets.storage_key` |
 | `app/` | The whole Next.js app (`app/README.md`) |
 
 Each provider returns `ProviderResult(data, cost_inr, model, units, provider)`; prices are in the file headers and `docs/models-and-costs.md`.

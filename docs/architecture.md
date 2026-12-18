@@ -10,7 +10,7 @@ Decided 17 Dec 2026. The demo does one job well: a shop owner gives photos, vide
    ▼
  Next.js server routes ──────► Supabase (Postgres: shops, assets, ideas, posts, reels, jobs, costs)
    │   │                              ▲
-   │   └─ presigned upload URL ──► Cloudflare R2 (all photos, videos, audio, renders)
+   │   └─ signed upload URL ───► Supabase Storage (all photos, videos, audio, renders)
    │                                  ▲
    ▼  HTTP (quick AI calls)           │
  Worker (Python, FastAPI + job loop) ─┘   runs on a laptop for the demo, Cloud Run later
@@ -48,7 +48,7 @@ The owner types or says a change for one scene. Gemini Flash-Lite returns a **pa
 
 ## Posts
 
-Cut-out (BiRefNet) → Nano Banana 3 background (1K, 4:5, prompt from the idea) → composite the **original** product back with a soft shadow → text and logo from an HTML template → caption from Gemini.
+Cut-out (BiRefNet) → Nano Banana 3 background (1K, 4:5, prompt from the idea) → composite the **original** product back with a soft shadow → text (FFmpeg drawtext, Hindi shaped by HarfBuzz) and logo → caption from Gemini.
 
 ## Analytics
 

@@ -1,31 +1,227 @@
-"""Render one scene to its own MP4. Owner: Shardul. The hardest part of the demo.
+"""Render one scene to its own MP4. Owner: Shardul.
 
-Input: a Scene plus the ReelSpec (format, text style) and Providers (for voice and AI shots).
-Output: asset key of an MP4 with: 1080x1920, 30 fps, H.264 yuv420p, AAC 44.1 kHz stereo, +faststart,
-        length = scene.final_duration(). Identical settings for every scene so the reel can be joined
-        with the concat demuxer without re-encoding.
-
-Steps:
-1. Voice: if scene.voice.line and no audio_asset_id -> providers.tts.synthesize -> save WAV,
-   set audio_asset_id and audio_duration_s (log cost).
-2. Visual by type:
-   - real_clip: trim source video start_s..end_s, scale and crop to 9:16 (cover), stretch slightly or
-     hold last frame if shorter than the final length.
-   - photo_zoom: Ken Burns with zoompan (in, out, pan_left, pan_right), cover-fit to 1080x1920.
-   - ai_shot: if no ai_still_asset_id -> providers.image.generate_background(prompt, aspect="9:16");
-     if no ai_clip_asset_id -> providers.video.image_to_video(still, motion prompt); then scale/crop.
-3. Text: render_text_png(...) and overlay it (fade in over 0.3 s).
-4. Audio: the voice track padded with silence to the final length (silent track if no voice), so every
-   scene file has an audio stream.
-5. Save to storage as kind scene_render; set scene.render.asset_id, hash (render/hashing.py), status.
+Output (docs/contracts.md section 2): 1080x1920, 30 fps, H.264 yuv420p, AAC 44.1 kHz stereo,
++faststart, length = scene.final_duration(). Every scene uses identical settings so the reel joins
+with the concat demuxer without re-encoding.
 """
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+from typing import Optional
+
+from budget import BudgetExceeded
 from models import ReelSpec, Scene
-from providers import Providers
+from providers import ProviderResult, Providers
+from storage import asset_path, save_generated
+
+from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
+from .hashing import scene_hash
+from .captions import ass_filter, build_ass, look_for, sfx_cues, spoken_words
+from .sfx import sfx_inputs_and_graph
+from .words import word_timings
+
+ZOOM = 0.12  # how far photo scenes zoom or pan
+# Gentle motion only (docs/video-model-test.md): fine detail is redrawn when the camera moves a lot.
+MOTION_PROMPT = ("{prompt}. Slow gentle camera push-in, subtle natural motion. Everything else stays still "
+                 "and unchanged. No new objects appear. No people. No text.")
+CLIP_MIN_S, CLIP_MAX_S = 2.0, 15.0  # what H3 Max Turbo accepts
+VIDEO_TRIES = 2                     # then the scene falls back to the still with a slow zoom
 
 
-def render_scene(scene: Scene, spec: ReelSpec, providers: Providers) -> Scene:
-    """Return the scene with render.asset_id/hash/status set (and voice/AI asset ids filled)."""
-    # TODO(Shardul)
-    raise NotImplementedError
+def _cover(w: int, h: int) -> str:
+    # out_color_matrix: converts BT.2020 or BT.601 sources to the BT.709 every scene is tagged with.
+    return (f"scale={w}:{h}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
+            f"crop={w}:{h},setsar=1")
+
+
+PUNCH = 0.10      # hook scenes: a quick 10% punch-in over the first 6 frames, so there is motion on frame one
+PUNCH_FRAMES = 6
+
+
+def _zoompan(zoom: str, w: int, h: int, fps: int, frames: int, punch: bool = False) -> str:
+    n = max(frames, 1)
+    centre_x, centre_y = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    if zoom == "out":
+        z, x, y = f"{1 + ZOOM}-{ZOOM}*on/{n}", centre_x, centre_y
+    elif zoom == "pan_left":
+        z, x, y = f"{1 + ZOOM}", f"(iw-iw/zoom)*(1-on/{n})", centre_y
+    elif zoom == "pan_right":
+        z, x, y = f"{1 + ZOOM}", f"(iw-iw/zoom)*on/{n}", centre_y
+    else:  # "in"
+        z, x, y = f"1+{ZOOM}*on/{n}", centre_x, centre_y
+    if punch:
+        z = f"({z})*(1+{PUNCH}*min(on/{PUNCH_FRAMES},1))"
+    # Upscale 2x first: zoompan on a larger frame avoids visible jitter.
+    return f"{_cover(w * 2, h * 2)},zoompan=z='{z}':x='{x}':y='{y}':d=1:s={w}x{h}:fps={fps}"
+
+
+def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Optional[Path]:
+    if not scene.voice.line:
+        scene.voice.audio_asset_id = None
+        scene.voice.audio_duration_s = None
+        return None
+    if not scene.voice.audio_asset_id:
+        r = providers.tts.synthesize(scene.voice.line, speaker=spec.voice.speaker, pace=spec.voice.pace)
+        costs.append(r)
+        scene.voice.audio_asset_id = save_generated(spec.shop_id, r.data, "wav")
+        scene.voice.audio_duration_s = wav_duration_bytes(r.data)
+    path = asset_path(spec.shop_id, scene.voice.audio_asset_id)
+    if scene.voice.audio_duration_s is None:
+        scene.voice.audio_duration_s = media_duration(path)
+    return path
+
+
+def clip_seconds(scene: Scene) -> float:
+    """Length to ask the video model for: the scene's own length, within what the model accepts."""
+    return round(min(max(scene.final_duration(), CLIP_MIN_S), CLIP_MAX_S), 1)
+
+
+def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Path:
+    src = scene.source
+    if not src.ai_prompt:
+        raise ValueError(f"scene {scene.id}: ai_shot needs source.ai_prompt")
+    if not src.ai_still_asset_id:
+        r = providers.image.generate_background(src.ai_prompt, aspect="9:16")
+        costs.append(r)
+        src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
+        src.ai_clip_asset_id = None
+    return asset_path(spec.shop_id, src.ai_still_asset_id)
+
+
+def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
+                    costs: list[ProviderResult]) -> Optional[Path]:
+    """Path to the AI clip, or None when the scene shows the still instead (owner's choice or video failed)."""
+    src = scene.source
+    still = _ensure_ai_still(scene, spec, providers, costs)
+    if src.ai_use_still:
+        return None
+    if not src.ai_clip_asset_id:
+        prompt = MOTION_PROMPT.format(prompt=src.ai_prompt.rstrip(". "))
+        errors = []
+        for _ in range(VIDEO_TRIES):
+            try:
+                r = providers.video.image_to_video(still.read_bytes(), prompt, duration_s=clip_seconds(scene))
+            except BudgetExceeded:
+                raise  # out of money is not a failed video: stop the job
+            except Exception as exc:  # provider down, timeout, moderation: try again, then use the still
+                errors.append(str(exc)[:300])
+                continue
+            costs.append(r)
+            src.ai_clip_asset_id = save_generated(spec.shop_id, r.data, "mp4")
+            break
+        else:
+            src.ai_use_still = True
+            scene.render.error = "video failed, showing the still instead: " + " | ".join(errors)
+            return None
+    return asset_path(spec.shop_id, src.ai_clip_asset_id)
+
+
+def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
+                 costs: Optional[list[ProviderResult]] = None) -> Scene:
+    """Return a copy of the scene with voice/AI assets filled and render.asset_id/hash/status set."""
+    costs = costs if costs is not None else []
+    scene = scene.model_copy(deep=True)
+    fmt = spec.format
+    w, h, fps = fmt.width, fmt.height, fmt.fps
+    try:
+        voice_path = _ensure_voice(scene, spec, providers, costs)
+        duration = scene.final_duration()
+        frames = round(duration * fps)
+
+        # --- visual input (input 0) ---
+        clip = _ensure_ai_clip(scene, spec, providers, costs) if scene.type == "ai_shot" else None
+        tone = ""
+        hook = bool(spec.scenes) and spec.scenes[0].id == scene.id
+        if scene.type == "photo_zoom" or (scene.type == "ai_shot" and clip is None):
+            if scene.type == "ai_shot":  # the still with a slow zoom (free)
+                src = asset_path(spec.shop_id, scene.source.ai_still_asset_id)
+            elif not scene.source.asset_id:
+                raise ValueError(f"scene {scene.id}: photo_zoom needs source.asset_id")
+            else:
+                src = asset_path(spec.shop_id, scene.source.asset_id)
+            inputs = ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(src)]
+            vchain = _zoompan(scene.source.zoom, w, h, fps, frames, punch=hook)
+        else:
+            if scene.type == "real_clip":
+                if not scene.source.asset_id:
+                    raise ValueError(f"scene {scene.id}: real_clip needs source.asset_id")
+                src = asset_path(spec.shop_id, scene.source.asset_id)
+                start = scene.source.start_s or 0.0
+                length = (scene.source.end_s - start) if scene.source.end_s else duration
+                clip_len = media_duration(src)
+                if start > clip_len - 0.2:  # start past the end (clip trimmed or replaced): use its last part
+                    start = max(0.0, clip_len - min(length, duration))
+            else:  # ai_shot video: trimmed to the scene, its own audio is never mapped
+                src = clip
+                start, length = 0.0, duration
+            inputs = ["-ss", f"{start:.3f}", "-t", f"{min(length, duration):.3f}", "-i", str(src)]
+            # HDR phone video is tone-mapped first. If the clip is shorter than the scene, hold its last frame.
+            transfer = hdr_transfer(src)
+            tone = hdr_to_sdr(transfer) if transfer else ""
+            vchain = f"{tone}{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
+        if scene.transition == "fade":
+            vchain += ",fade=t=in:st=0:d=0.3"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            graph = [f"[0:v]{vchain}[v0]"]
+            next_input = 1
+
+            # --- text: ASS captions drawn by libass (animated, Hindi shaped by HarfBuzz) ---
+            tags = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+            text = scene.text.content.strip()
+            spoken = scene.voice.line.strip() if (scene.voice.line and voice_path
+                                                    and look_for(spec.text_style).anim == "words") else None
+            times = (word_timings(spoken_words(spoken), voice_path, scene.voice.audio_asset_id, providers, costs)
+                     if spoken else None)
+            if text or spoken:
+                ass = tmpdir / "text.ass"
+                ass.write_text(build_ass(text, w, h, duration, scene.text.size, scene.text.position,
+                                         spec.text_style, voice_s=scene.voice.audio_duration_s,
+                                         spoken=spoken, times=times), encoding="utf-8")
+                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
+            else:
+                graph.append(f"[v0]{tags}[v]")
+
+            # --- audio: voice padded to the scene length, or silence ---
+            if voice_path:
+                inputs += ["-i", str(voice_path)]
+                graph.append(f"[{next_input}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                             f"apad=whole_dur={duration:.3f}[a0]")
+            else:
+                inputs += ["-f", "lavfi", "-t", f"{duration:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
+                graph.append(f"[{next_input}:a]anull[a0]")
+            next_input += 1
+
+            # --- sound effects: whoosh on the hook, pop when text or a sticker lands ---
+            s_in, s_graph, s_labels = sfx_inputs_and_graph(sfx_cues(text, spec.text_style, hook), next_input)
+            if s_labels:
+                inputs += s_in
+                graph += s_graph
+                graph.append(f"[a0]{''.join(s_labels)}amix=inputs={1 + len(s_labels)}:duration=first:normalize=0,"
+                             f"atrim=0:{duration:.3f}[a]")
+            else:
+                graph.append("[a0]anull[a]")
+
+            out = tmpdir / "scene.mp4"
+            cmd = [*inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
+                   *scene_output_args(w, h, fps, duration), str(out)]
+            try:
+                run(cmd, cwd=tmpdir)
+            except FFmpegError:
+                if not tone:
+                    raise
+                # Tone-mapping failed on an unusual HDR file: render without it rather than fail the scene.
+                run([c.replace(tone, "") if isinstance(c, str) else c for c in cmd], cwd=tmpdir)
+            scene.render.asset_id = save_generated(spec.shop_id, out.read_bytes(), "mp4")
+
+        scene.render.hash = scene_hash(scene, spec)
+        scene.render.status = "ready"
+        if not (scene.type == "ai_shot" and scene.source.ai_use_still and scene.render.error):
+            scene.render.error = None  # keep the note that the video failed and the still was used
+    except Exception as exc:
+        scene.render.status = "failed"
+        scene.render.error = str(exc)[-2000:]
+        raise
+    return scene

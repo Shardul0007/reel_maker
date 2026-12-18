@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import shutil
 import subprocess
 import tempfile
 import wave
@@ -38,7 +37,43 @@ _CANNED = {
         "caption": "Is festive season, apne look mein thoda sparkle laaiye ✨\nHandwork blouses, Paschim Vihar mein.\nAaj hi visit karein!",
         "hashtags": ["#paschimvihar", "#westdelhi", "#delhiboutique", "#handworkblouse", "#blousedesign", "#festivewear", "#delhifashion", "#christmaslook"],
     },
-    "ideas": {"posts": [], "reels": []},
+    "ideas": {
+        "posts": [
+            {"title": "Christmas party look", "brief": "Red handwork blouse for Christmas parties", "festival_id": "christmas-2026",
+             "product_asset_id": None, "background_idea": "warm fairy lights and a small Christmas tree", "headline": "Christmas Party Ready",
+             "offer_suggestion": None},
+            {"title": "New year, new look", "brief": "Sequin blouse for New Year's Eve", "festival_id": "new-year-2027",
+             "product_asset_id": None, "background_idea": "gold confetti on a dark velvet table", "headline": "New Year, New Look",
+             "offer_suggestion": "New Year offer (aap price batayein)"},
+            {"title": "Handwork close-up", "brief": "Show the zari and mirror work up close", "festival_id": None,
+             "product_asset_id": None, "background_idea": "soft cream silk drape", "headline": "Haath Ki Kaarigari",
+             "offer_suggestion": None},
+            {"title": "Gift for her", "brief": "A blouse as a Christmas gift", "festival_id": "christmas-2026",
+             "product_asset_id": None, "background_idea": "gift boxes with red ribbon", "headline": "Gift Kijiye Style",
+             "offer_suggestion": None},
+            {"title": "Winter wedding season", "brief": "Emerald blouse for winter weddings", "festival_id": None,
+             "product_asset_id": None, "background_idea": "marigold garlands and brass diyas", "headline": "Shaadi Season Special",
+             "offer_suggestion": None},
+        ],
+        "reels": [
+            {"title": "Christmas blouse showcase", "brief": "Festive mood, then the new collection", "festival_id": "christmas-2026",
+             "template_id": "japanese-text", "offer_suggestion": None,
+             "scenes": [
+                 {"type": "ai_shot", "asset_id": None, "ai_prompt": "warm fairy lights and red decor in a cosy boutique corner",
+                  "text": "Christmas is here", "voice_line": "Christmas aa gaya hai!", "duration_s": 3},
+                 {"type": "photo_zoom", "asset_id": None, "text": "Handwork blouses", "voice_line": "Naye handwork blouses dekhiye", "duration_s": 3},
+                 {"type": "real_clip", "asset_id": None, "start_s": 0, "end_s": 3, "text": "Paschim Vihar", "voice_line": None, "duration_s": 3},
+                 {"type": "photo_zoom", "asset_id": None, "text": "Aaj hi aaiye", "voice_line": "Aaj hi visit karein.", "duration_s": 3},
+             ]},
+            {"title": "Kaarigari ka kamaal", "brief": "Craft story: hands at work, then the finished blouse", "festival_id": None,
+             "template_id": "japanese-text", "offer_suggestion": None,
+             "scenes": [
+                 {"type": "real_clip", "asset_id": None, "start_s": 0, "end_s": 3, "text": "Har dhaaga", "voice_line": None, "duration_s": 3},
+                 {"type": "photo_zoom", "asset_id": None, "text": "Haath ka kaam", "voice_line": "Har blouse haath se banta hai.", "duration_s": 3},
+                 {"type": "photo_zoom", "asset_id": None, "text": "Aapke liye", "voice_line": None, "duration_s": 3},
+             ]},
+        ],
+    },
     "reel_script": {
         "title": "Christmas Blouse Showcase",
         "scenes": [
@@ -74,15 +109,16 @@ class MockImage(ImageAI):
 
 
 class MockVideo(VideoAI):
-    def image_to_video(self, image, prompt, duration_s=6) -> ProviderResult:
-        if not shutil.which("ffmpeg"):
-            raise RuntimeError("Mock video needs FFmpeg on PATH")
+    def image_to_video(self, image, prompt, duration_s=5.0) -> ProviderResult:
+        from render.ffmpeg import ffmpeg_bin  # FFmpeg on PATH or from imageio-ffmpeg
+
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / "in.png", Path(tmp) / "out.mp4"
             src.write_bytes(image)
             subprocess.run(
-                ["ffmpeg", "-y", "-loop", "1", "-i", str(src), "-t", str(duration_s),
-                 "-vf", "scale=768:-2,zoompan=z='min(zoom+0.0015,1.15)':d=1:s=768x1344:fps=30",
+                [ffmpeg_bin(), "-y", "-loop", "1", "-framerate", "30", "-i", str(src), "-t", str(duration_s),
+                 "-vf", "scale=1536:2688:force_original_aspect_ratio=increase,crop=1536:2688,"
+                        "zoompan=z='1+0.15*on/180':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=768x1344:fps=30",
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)],
                 check=True, capture_output=True,
             )
@@ -93,6 +129,9 @@ class MockSTT(SpeechToText):
     def transcribe(self, audio, language="hi-IN") -> ProviderResult:
         text = "Main handwork blouses banati hoon, Christmas ke liye naya collection aaya hai."
         return ProviderResult(data=text, cost_inr=0.0, model="mock-stt")
+
+    def word_times(self, audio, language="hi-IN") -> ProviderResult:
+        return ProviderResult(data=None, cost_inr=0.0, model="mock-stt")   # engine spreads words over the speech
 
 
 class MockTTS(TextToSpeech):

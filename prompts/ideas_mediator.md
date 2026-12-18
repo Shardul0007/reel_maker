@@ -24,6 +24,7 @@ Make 5 post ideas and 2 reel ideas for the week starting {{week_start}}.
 - `ai_shot` scenes only for mood (festival decor, lights, street) and never show the product. At most 2 per reel.
 - `offer_suggestion` is optional and only a suggestion for the owner; never put a price or discount in text or voice lines.
 - On-screen text under 6 words; voice lines under 15 words, Hinglish.
+- Text markup: `*word*` highlights the key word; `kicker | headline` adds a small label. No `[[...]]` offer stickers (only the owner adds offers). The first reel scene is the hook: a question or bold claim.
 
 ## Output schema
 

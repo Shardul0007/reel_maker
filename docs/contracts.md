@@ -128,7 +128,7 @@ Every call returns a `ProviderResult(data, cost_inr, model)`.
 
 ## 7. Storage paths
 
-Same layout in R2 and in `LOCAL_MEDIA_DIR` (local/mock mode):
+Same layout in the Supabase Storage bucket `reel-maker-media` (private; `STORAGE_BACKEND=supabase`) and in `LOCAL_MEDIA_DIR` (local/mock mode). Supabase Storage replaced Cloudflare R2 on 18 Dec 2026; the paths did not change:
 
 ```
 shops/{shop_id}/uploads/{asset_id}.{ext}      owner's photos, videos, voice notes

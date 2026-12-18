@@ -26,7 +26,7 @@ Decided 17 Dec 2026. Based on the partner's first draft, with changes listed at 
 1. BiRefNet cuts the product out of her photo (free).
 2. Nano Banana 3 makes **only the background** (1K, 4:5).
 3. The **original product is pasted back** on top, so the design never changes.
-4. Text, price and logo come from a design template (HTML to PNG, clean Hindi).
+4. Text, price and logo come from a design template (rendered with FFmpeg, clean Hindi).
 5. Gemini writes the Hinglish caption and hashtags.
 6. She can edit text, regenerate the background, or approve.
 

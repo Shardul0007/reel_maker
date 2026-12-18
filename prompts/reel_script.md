@@ -12,8 +12,11 @@ Shop memory: {{shop_memory}}
 
 - 4 to 6 scenes. Durations add up to about {{target_seconds}} s.
 - Prefer real clips and photos from the shop memory (use their asset ids and the best start/end seconds).
-- `ai_shot` only for mood scenes without the product; at most 2. Write `ai_prompt` as a visual description for a 9:16 image: setting, light, mood, camera. Never describe the product.
+- `ai_shot` only for mood scenes without the product; at most 2 per reel, each 3 to 6 s. Write `ai_prompt` as a visual description for a 9:16 image of a mood scene: setting, light, decor, camera. Never the product, no people, no text, no logos. Each AI shot costs about ₹21, so use one only where real clips and photos cannot set the mood.
 - Text: under 6 words. Position `top` if the subject fills the centre.
+- Scene 1 is the hook: a question or a bold claim, at most 6 words. No shop name or logo first.
+- Text markup (the engine draws it): `*word*` highlights the one key word (`इस *दिवाली* चमकिए`); `kicker | headline` puts a small label above the big line (`नया | *दिवाली* कलेक्शन`). Never write `[[...]]` offer stickers: only the owner adds those.
+- Pick `text_style` from the styles listed below and give `style_reason` in one short line: `karaoke` when most scenes have a voice line, `festive` for festivals, `clean` for calm premium shops, otherwise `pop`.
 - Voice line: under 15 words, natural spoken {{language}}; leave null where silence is better.
 - No prices or offers unless they are in the idea as owner-confirmed.
 
@@ -24,6 +27,8 @@ Matches the `scenes` array of the reel spec in `docs/contracts.md` (without `ren
 ```json
 {
   "title": "string",
+  "text_style": "pop | karaoke | festive | box | clean",
+  "style_reason": "string",
   "scenes": [
     {"id": "s1", "type": "real_clip | photo_zoom | ai_shot",
      "source": {"asset_id": "string or null", "start_s": 0, "end_s": 0, "zoom": "in | out | pan_left | pan_right", "ai_prompt": "string or null"},

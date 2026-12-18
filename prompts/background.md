@@ -24,6 +24,12 @@ No people's faces, no text, no logos, no clothing or jewellery products.
 
 ## Video motion prompt (H3 Max Turbo, image to video, scene length)
 
+One gentle line per clip. Big camera moves make the model redraw fine detail, so keep it slow:
+
 ```
-Slow cinematic camera push-in, subtle natural motion ({{motion_hint}}: flickering diyas, drifting smoke, twinkling lights). No new objects appear. No text.
+Slow camera push-in. {{motion_hint}}. Everything else stays still and unchanged. No people appear. No text.
 ```
+
+Examples of `{{motion_hint}}`: "Diya flames flicker softly", "Fairy lights twinkle gently", "Incense smoke drifts slowly", "Marigold petals sway slightly".
+
+The video engine adds this wording around the scene's `ai_prompt` (`MOTION_PROMPT` in `worker/render/scene.py`).
