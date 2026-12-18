@@ -65,6 +65,7 @@ docs/       Everything we decided.
 | AI video shots (no product) | H3 Max Turbo, 768p, image-to-video, on fal (`minimax/h3-max-turbo/image-to-video`); fallback MiniMax H3. Tested 18 Dec 2026: `docs/video-model-test.md` | $0.04 per second (about ₹19 per 5 s); about 25 s per clip |
 | Owner's voice notes to text | Sarvam Saaras | About ₹0.5 a minute |
 | Voiceover (expressive, emotion tags) | Gemini 3.8 Flash TTS on fal, voice Kore (`VOICE_ENGINE`); ElevenLabs Eleven v4 or Sarvam Bulbul v4 as options; chosen 18 Dec 2026 as the cheaper of the two good ones | $0.045 per 1,000 characters (about ₹1 a reel) |
+| Talking shots (lip sync) | MiniMax H3 Max Lip Sync on fal (`LIPSYNC_ENGINE=h3`); LatentSync as the cheap option; added 18 Dec 2026 | $0.08/s at 768P, 5 s minimum (about ₹38 a talking shot) |
 | Read-back, Hindi fallback voice | Sarvam Bulbul v4 | ₹2 per 1,000 characters |
 | Reel background music (fresh per reel, instrumental) | Lyria 3 on fal (`fal-ai/lyria3`), 30 s, commercial use; added 18 Dec 2026 | $0.04 per track (about ₹3.7) |
 | Product cut-out | BiRefNet via `rembg` | Free |
