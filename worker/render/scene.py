@@ -18,7 +18,7 @@ from storage import asset_path, save_generated
 
 from .ffmpeg import FFmpegError, hdr_to_sdr, hdr_transfer, media_duration, run, scene_output_args, wav_duration_bytes
 from .hashing import scene_hash
-from . import transitions
+from . import game, transitions
 from .poster import poster_ass
 from .voice import spoken_text, synthesize
 from .captions import ass_filter, build_ass, look_for, sfx_cues, spoken_words
@@ -81,14 +81,27 @@ def voice_language(scene: Scene, spec: ReelSpec) -> str:
     return LANGUAGE_CODES.get(lang.lower(), lang if "-" in lang else "hi-IN")
 
 
+def speaker_voice(scene: Scene, spec: ReelSpec) -> tuple[Optional[str], Optional[str]]:
+    """(Gemini TTS voice, who is speaking) for the scene's speaker: narrator, the brand character or a cast member."""
+    sp = scene.voice.speaker or "narrator"
+    if sp == "brand" and spec.character:
+        c = spec.character
+    else:
+        c = next((m for m in spec.cast if m.get("id") == sp), None)
+    if c is None:
+        return spec.narrator_voice, "Warm young woman narrating, from Delhi"
+    return c.get("voice"), f"{c.get('name', '')}, {c.get('role') or c.get('personality') or ''}".strip(", ")
+
+
 def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: list[ProviderResult]) -> Optional[Path]:
     if not scene.voice.line:
         scene.voice.audio_asset_id = None
         scene.voice.audio_duration_s = None
         return None
     if not scene.voice.audio_asset_id:
+        name, who = speaker_voice(scene, spec)
         r = synthesize(providers, scene.voice.line, scene.voice.style, language=voice_language(scene, spec),
-                       speaker=spec.voice.speaker, pace=spec.voice.pace)
+                       speaker=spec.voice.speaker, pace=spec.voice.pace, voice_name=name, who=who)
         costs.append(r)
         scene.voice.audio_asset_id = save_generated(spec.shop_id, r.data, "wav")
         scene.voice.audio_duration_s = wav_duration_bytes(r.data)
@@ -101,6 +114,22 @@ def _ensure_voice(scene: Scene, spec: ReelSpec, providers: Providers, costs: lis
 def clip_seconds(scene: Scene) -> float:
     """Length to ask the video model for: the scene's own length, within what the model accepts."""
     return round(min(max(scene.final_duration(), CLIP_MIN_S), CLIP_MAX_S), 1)
+
+
+def _checked_still(providers: Providers, prompt: str, make, costs: list[ProviderResult], scene: Scene) -> ProviderResult:
+    """Make a still, let the AI check it (render/qa.py) and re-make it once with the problems named if it fails.
+    The check costs a fraction of a rupee; a bad still caught here never reaches paid video."""
+    from . import qa
+    r = make(prompt)
+    verdict = qa.check_still(providers, r.data, prompt, costs)
+    if verdict.get("ok", True):
+        return r
+    costs.append(r)          # the first try was paid for too
+    problems = "; ".join(verdict.get("problems") or [])[:400]
+    r2 = make(f"{prompt}. Avoid these problems seen in an earlier attempt: {problems}")
+    if not qa.check_still(providers, r2.data, prompt, costs).get("ok", True):
+        scene.render.error = f"still check: {problems}"[:300]
+    return r2
 
 
 def _angle_reference(scene: Scene, spec: ReelSpec) -> Optional[Scene]:
@@ -132,14 +161,18 @@ def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: 
     if not src.ai_still_asset_id:
         char = spec.character if (src.with_character and spec.character and spec.character.get("image_asset_id")) \
             else None
+        others = [(m, asset_path(spec.shop_id, m["image_asset_id"]).read_bytes()) for m in spec.cast
+                  if m.get("id") in src.cast_ids and m.get("image_asset_id")][: 2 - bool(char)]
+        interior = (asset_path(spec.shop_id, spec.interior_asset_id).read_bytes()
+                    if src.in_shop and spec.interior_asset_id else None)
         staged = src.product_asset_id and src.product_mode == "staged"
-        if staged or char:   # the product and/or the shop's character inside the scene
+        if staged or char or others or interior:   # product, cast and the real shop inside the scene
             from providers.stage import stage_product
-            r = stage_product(providers,
-                              asset_path(spec.shop_id, src.product_asset_id).read_bytes() if staged else None,
-                              src.ai_prompt, character=char,
-                              character_photo=asset_path(spec.shop_id, char["image_asset_id"]).read_bytes()
-                              if char else None)
+            r = _checked_still(providers, src.ai_prompt, lambda prompt: stage_product(
+                providers, asset_path(spec.shop_id, src.product_asset_id).read_bytes() if staged else None,
+                prompt, character=char,
+                character_photo=asset_path(spec.shop_id, char["image_asset_id"]).read_bytes() if char else None,
+                extra_characters=others, interior_photo=interior), costs, scene)
             costs.append(r)
             src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
             src.ai_clip_asset_id = None
@@ -354,6 +387,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             vchain = f"{tone}{_cover(w, h)},fps={fps},tpad=stop_mode=clone:stop_duration={duration:.3f}"
             if scene.type == "ai_shot" and scene.source.ai_motion:   # story shots: energy between shots
                 vchain += _shot_energy(w, h, duration, hook)
+            vchain += game.freeze_chain(scene.game, bool(scene.source.lip_sync))   # character intro freeze
         if scene.transition == "fade":
             vchain += ",fade=t=in:st=0:d=0.3"
         product = _ensure_product(scene, spec, h)
@@ -374,7 +408,7 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
 
             # --- text: ASS captions drawn by libass (animated, Hindi shaped by HarfBuzz) ---
             tags = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
-            text = scene.text.content.strip()
+            text = "" if game.suppresses_text(scene.game) else scene.text.content.strip()
             style = scene.text.style or spec.text_style          # the scene's own style, else the reel's
             words_anim = (scene.text.animation or look_for(style).anim) == "words"
             spoken = spoken_text(scene.voice.line) if (scene.voice.line and voice_path and words_anim) else None
@@ -389,15 +423,31 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
                                           brand_local=spec.brand_local if ends else None,
                                           scale=float(scene.text.scale or 1.0) * (0.85 if talking else 1.0),
                                           top=0.64 if talking else 0.075, dim_top=0.42), encoding="utf-8")
-                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
+                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[vt]")
             elif text or spoken:
                 ass = tmpdir / "text.ass"
                 ass.write_text(build_ass(text, w, h, duration, scene.text.size, scene.text.position,
                                          spec.text_style, voice_s=scene.voice.audio_duration_s,
                                          spoken=spoken, times=times, over=scene.text.look()), encoding="utf-8")
-                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[v]")
+                graph.append(f"[v0]{ass_filter(ass, tmpdir)},{tags}[vt]")
             else:
-                graph.append(f"[v0]{tags}[v]")
+                graph.append(f"[v0]{tags}[vt]")
+            last = bool(spec.scenes) and scene.id == spec.scenes[-1].id
+            logo = asset_path(spec.shop_id, spec.logo_asset_id) if (last and spec.logo_asset_id) else None
+            if scene.game:   # game layer: mission card, character intro, +XP, mission complete (render/game.py)
+                gass = tmpdir / "game.ass"
+                gass.write_text(game.game_ass(scene.game, w, h, duration, bool(scene.source.lip_sync)), encoding="utf-8")
+                graph.append(f"[vt]{ass_filter(gass, tmpdir)}[vg]")
+            else:
+                graph.append("[vt]null[vg]")
+            if logo is not None and logo.exists():   # the shop's real logo on the last scene (never AI-drawn)
+                inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(logo)]
+                lw = int(w * 0.26)
+                graph.append(f"[{next_input}:v]scale={lw}:-1,format=rgba,fade=t=in:st=0.3:d=0.4:alpha=1[logo]")
+                graph.append(f"[vg][logo]overlay=x=(W-w)/2:y=H*0.86-h:shortest=1,{tags}[v]")
+                next_input += 1
+            else:
+                graph.append("[vg]null[v]")
 
             # --- audio: voice padded to the scene length, or silence ---
             if voice_path:
@@ -410,7 +460,9 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
             next_input += 1
 
             # --- sound effects: whoosh on the hook, pop when text or a sticker lands ---
-            s_in, s_graph, s_labels = sfx_inputs_and_graph(sfx_cues(text, style, hook, scene.text.animation), next_input)
+            cues = sorted(sfx_cues(text, style, hook and not scene.game, scene.text.animation)
+                          + game.cues(scene.game, duration, bool(scene.source.lip_sync)))[:4]
+            s_in, s_graph, s_labels = sfx_inputs_and_graph(cues, next_input)
             if s_labels:
                 inputs += s_in
                 graph += s_graph

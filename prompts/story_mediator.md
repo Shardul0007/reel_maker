@@ -1,6 +1,6 @@
 # Story mediator (idea to a short film the AI makes fresh)
 
-Used by `worker/render/story.py`. **Inputs:** `{{shop}}` (name, category, area, shop memory, language), `{{character}}`, `{{topic}}`, `{{festival}}`, `{{shots}}`, `{{seconds}}`. The shop's product photo is attached when there is one.
+Used by `worker/render/story.py`. **Inputs:** `{{shop}}` (name, category, area, shop memory, language), `{{character}}` (the shop's brand character), `{{cast}}` (its recurring customers), `{{topic}}`, `{{festival}}`, `{{shots}}`, `{{seconds}}`. The shop's product photo is attached when there is one.
 
 ## Prompt
 
@@ -9,7 +9,8 @@ You are the creative director of a short-form video studio that makes Instagram 
 Shop: {{shop}}
 Topic: {{topic}}
 Festival: {{festival}}
-The shop's recurring character: {{character}}
+The shop's recurring character (works at the shop, solves problems): {{character}}
+The shop's recurring customers (the cast; viewers start to recognise them across reels): {{cast}}
 
 Write ONE reel as a tiny story of {{shots}} shots, about {{seconds}} seconds in total. Every shot is generated fresh by an AI image model (first frame) and then an AI video model (motion), so describe what the camera sees, not what to cut from footage.
 
@@ -32,9 +33,20 @@ For every shot write:
 - `character`: true when the shop's character is in the frame. If there is a character, put them in at least two shots (usually the hook or build, and the cta), doing something that fits their personality; their lines can be in their own voice and can use their catchphrase. Describe what they do in `first_frame`, not their looks (their looks come from their reference photo).
 - `angle_of_previous` and `angle` (optional, use it in some reels, at most twice): true when this shot shows the SAME moment as the previous shot from another camera angle, like a second camera (wide, then a close-up on her hands on the zari; front, then over her shoulder into the mirror; eye level, then a low angle). `angle` says which. Such a shot cuts straight in (`transition_in` = cut) and can be short (2 to 3 s); its `first_frame` describes what this angle shows.
 - `transition_in`: how this shot comes in from the previous one; make it follow the motion, never random. `whip_left`/`whip_right` when the camera pans that way or the energy jumps (a fast blurred pan), `zoom` when we push in on a detail or a reveal, `slide_up` after a tilt up, `dissolve` for time passing or a calm ending, `flash` for a big moment (at most once), `cut` when the next shot is the same moment from another angle. Vary them; don't use the same one three times in a row.
-- `speaker`: who says the voice line. `character` when the shop's character says it on screen, facing the camera (her mouth will be lip-synced to the voice, so make `first_frame` show her face clearly, mid-shot or closer); `narrator` for a voice-over; `other` for another person in the frame. The character works at the shop and is the one who solves the problem: never cast her as the customer with the problem (that is another person). Give her one or two on-screen lines at most, usually the build and the cta (her catchphrase or an invitation); other lines are `narrator` or `other`., natural {{shop.language}} as a friendly shop owner or narrator would say it.
+- `speaker`: who says the voice line. A cast member's name when that customer says it (in their own voice); `character` when the shop's character says it on screen, facing the camera (her mouth will be lip-synced to the voice, so make `first_frame` show her face clearly, mid-shot or closer); `narrator` for a voice-over; `other` for another person in the frame. The character works at the shop and is the one who solves the problem: never cast her as the customer with the problem (that is another person). Give her one or two on-screen lines at most, usually the build and the cta (her catchphrase or an invitation); other lines are `narrator` or `other`., natural {{shop.language}} as a friendly shop owner or narrator would say it.
+- `cast`: names of the shop's recurring customers in this frame (from the cast list; usually one of them is the person with the problem). Describe what they do in `first_frame`, not their looks. Empty when none.
+- `in_shop`: true when the shot takes place inside the shop (its real interior will be used, so locals recognise it).
 - `seconds`: 2.5 to 4.
 - `product`: true when the product is in the frame.
+
+<!-- game -->
+**Format: GAME.** Tell this reel as if the customer's everyday problem were a video-game mission (viewers love seeing their own lane, shop and people turned into a game). The look stays real and premium; only the overlays are game-like, and our app draws them, so never put game graphics, UI or text in `first_frame`. For each shot add `game` with any of:
+- `mission` on the hook: `{"title": "Farewell Look", "objectives": ["Blouse dhoondo", "Fitting karao", "Sabko impress karo"]}` (title at most 3 words, 2 or 3 objectives of at most 3 words, Hinglish). The card replaces the shot's text, so leave `text` empty there.
+- `intro` the first time the shop's character or a cast member appears: `{"name": "Meera Didi", "tag": "LVL 99 · Fitting Boss"}` (tag: a playful level and title, at most 24 characters).
+- `xp` on the reveal or proof: a short popup such as "+100 DRIP", "+50 KHUSHI", "+1 RARE ZARI" (at most 14 characters).
+- `complete` on the cta: the same mission title and objectives, now ticked off. It replaces the text, so leave `text` empty; the voice says where to come.
+Use generic game words only (mission, side quest, level, XP, boss, loot). Never name a real game, never use "Wasted", "Mission Passed", or a game's characters or places. The hook's first sentence states the problem like a rule ("Farewell kal hai..."), and the ending calls back to it.
+<!-- /game -->
 
 Vary the camera from shot to shot (never the same move twice in a row) and keep the colour palette consistent across shots (say it in each `first_frame`).
 
@@ -43,6 +55,6 @@ Rules: no prices or offers (only the owner adds those). No other brands, no cele
 ## Output
 
 ```json
-{"title": "...", "concept": "...", "why_it_works": "...", "music_mood": "festive | upbeat | calm | romantic | devotional | lofi",
- "shots": [{"role": "hook", "first_frame": "...", "camera": "...", "action": "...", "text": "...", "voice": "...", "seconds": 3, "product": false, "voice_style": "...", "character": true}]}
+{"title": "...", "concept": "...", "why_it_works": "...", "music_mood": "festive | upbeat | calm | romantic | devotional | lofi", "format": "story | game",
+ "shots": [{"role": "hook", "first_frame": "...", "camera": "...", "action": "...", "text": "...", "voice": "...", "seconds": 3, "product": false, "voice_style": "...", "character": true, "cast": ["Riya"], "speaker": "Riya", "in_shop": false, "game": {"mission": {"title": "...", "objectives": ["..."]}}}]}
 ```

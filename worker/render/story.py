@@ -15,11 +15,18 @@ Without keys (mock mode) the mediator returns a built-in story, so the whole flo
 """
 from __future__ import annotations
 
+import copy
 import json
 from typing import Optional
 
 from config import REPO_ROOT
 from models import ReelSpec
+
+_CARD = {"type": "object", "properties": {"title": {"type": "string"},
+                                          "objectives": {"type": "array", "items": {"type": "string"}}}}
+GAME_SCHEMA = {"type": "object", "properties": {
+    "mission": _CARD, "complete": _CARD, "xp": {"type": "string"},
+    "intro": {"type": "object", "properties": {"name": {"type": "string"}, "tag": {"type": "string"}}}}}
 
 SHOT_SCHEMA = {
     "type": "object",
@@ -39,6 +46,9 @@ SHOT_SCHEMA = {
         "angle": {"type": "string"},
         "transition_in": {"type": "string",
                           "enum": ["cut", "whip_left", "whip_right", "zoom", "slide_up", "dissolve", "flash"]},
+        "cast": {"type": "array", "items": {"type": "string"}},   # names of the shop's cast in the frame
+        "in_shop": {"type": "boolean"},
+        "game": GAME_SCHEMA,
     },
     "required": ["role", "first_frame", "camera", "action", "text", "voice", "voice_style", "seconds", "product",
                  "character"],
@@ -50,6 +60,7 @@ STORY_SCHEMA = {
         "concept": {"type": "string"},
         "why_it_works": {"type": "string"},
         "music_mood": {"type": "string"},
+        "format": {"type": "string", "enum": ["story", "game"]},
         "shots": {"type": "array", "minItems": 4, "maxItems": 6, "items": SHOT_SCHEMA},
     },
     "required": ["title", "concept", "shots"],
@@ -93,31 +104,126 @@ FALLBACK = {   # mock mode and a safety net if the mediator returns nothing usab
     ],
 }
 
+GAME_FALLBACK = {
+    "title": "Mission: Farewell Look", "format": "game", "music_mood": "upbeat",
+    "concept": "A college girl's last-minute farewell outfit as a video-game mission; the boutique is where she levels up.",
+    "why_it_works": "Everyday panic framed as a game: a mission card in the first second, a hero intro, a win.",
+    "shots": [
+        {"role": "hook", "product": False, "seconds": 3, "character": False, "speaker": "other", "cast": ["Riya"],
+         "first_frame": "a young Indian college girl on her bed surrounded by thrown clothes, phone showing a farewell invite, evening light",
+         "camera": "fast push-in on her face", "action": "she throws a plain kurti in the air and grabs her head",
+         "text": "", "voice": "[frustrated] Farewell kal hai... aur kuch ready nahi!", "voice_style": "panicked, funny",
+         "game": {"mission": {"title": "Farewell Look", "objectives": ["Blouse dhoondo", "Fitting karao", "Sabko impress karo"]}}},
+        {"role": "build", "product": True, "seconds": 3, "character": True, "speaker": "character", "in_shop": True,
+         "first_frame": "the boutique's helper at the counter holding up the blouse, warm shop light, fabrics behind",
+         "camera": "slow push-in", "action": "she holds the blouse up and smiles at the camera",
+         "text": "Boutique | Ek *Din* Mein", "voice": "[warmly] Tension mat lo... ye dekho!", "voice_style": "warm, confident",
+         "game": {"intro": {"name": "Meera Didi", "tag": "LVL 99 · Fitting Boss"}}},
+        {"role": "reveal", "product": True, "seconds": 3, "character": False, "speaker": "narrator",
+         "first_frame": "extreme close-up of the blouse's embroidery under warm light",
+         "camera": "macro slide across the embroidery", "action": "light glints across the threads",
+         "text": "Haath ka *Kaam* | Har motif haath se", "voice": "[whispers] Haath ka kaam... har motif.", "voice_style": "intimate",
+         "game": {"xp": "+100 DRIP"}},
+        {"role": "cta", "product": True, "seconds": 3, "character": False, "speaker": "other", "cast": ["Riya"],
+         "first_frame": "the college girl wearing the blouse at her farewell, friends turning to look, fairy lights",
+         "camera": "slow dolly back", "action": "she turns and her friends cheer",
+         "text": "", "voice": "[excited] Mission complete! Paschim Vihar aao.", "voice_style": "excited, proud",
+         "game": {"complete": {"title": "Farewell Look", "objectives": ["Blouse dhoondo", "Fitting karao", "Sabko impress karo"]}}},
+    ],
+}
+
+
+def _people(character: Optional[dict], cast: Optional[list]) -> tuple[str, str]:
+    brand = (json.dumps({k: character.get(k) for k in ("name", "personality", "catchphrase", "role")},
+                        ensure_ascii=False) if character else "none")
+    others = (json.dumps([{k: m.get(k) for k in ("name", "role", "personality", "catchphrase")} for m in cast],
+                         ensure_ascii=False) if cast else "none")
+    return brand, others
+
 
 def _prompt(shop: dict, topic: str, festival: Optional[str], n: int, seconds: int,
-            character: Optional[dict] = None) -> str:
+            character: Optional[dict] = None, cast: Optional[list] = None, fmt: str = "story") -> str:
     base = (REPO_ROOT / "prompts" / "story_mediator.md").read_text(encoding="utf-8")
     body = base.split("## Prompt", 1)[-1].split("## Output", 1)[0]
+    if fmt != "game":   # the game section is only for game-format reels
+        body = body.split("<!-- game -->", 1)[0] + body.split("<!-- /game -->", 1)[-1]
+    brand, others = _people(character, cast)
     return (body.replace("{{shop}}", json.dumps({k: shop.get(k) for k in ("name", "category", "area", "memory",
                                                                           "language")}, ensure_ascii=False))
             .replace("{{topic}}", topic).replace("{{festival}}", festival or "none")
+            .replace("{{character}}", brand).replace("{{cast}}", others)
             .replace("{{shop.language}}", shop.get("language") or "Hinglish").replace("{{shots}}", str(n)).replace("{{seconds}}", str(seconds)))
 
 
+CRITIC_SCHEMA = {"type": "object", "properties": {
+    "score": {"type": "number"}, "problems": {"type": "array", "items": {"type": "string"}},
+    "story": STORY_SCHEMA}, "required": ["score", "problems"]}
+
+
+def critique_story(providers, story: dict, shop: dict, topic: str) -> tuple[dict, Optional[object], dict]:
+    """A second pass as a tough creative director (partner's plan): score the script 1 to 10 on the hook, the story,
+    the product as the turn, the voice lines and the ending; below 7 it rewrites once. Returns
+    (story to use, ProviderResult or None, {"score", "problems", "rewritten"})."""
+    base = (REPO_ROOT / "prompts" / "story_critic.md").read_text(encoding="utf-8")
+    prompt = (base.split("## Prompt", 1)[-1].split("## Output", 1)[0]
+              .replace("{{shop}}", json.dumps({k: shop.get(k) for k in ("name", "category", "area")}, ensure_ascii=False))
+              .replace("{{topic}}", topic).replace("{{story}}", json.dumps(story, ensure_ascii=False)))
+    try:
+        r = providers.text.generate_json("story_critic", prompt, CRITIC_SCHEMA)
+    except Exception as exc:
+        print(f"[critic] skipped: {str(exc)[:200]}")
+        return story, None, {"score": None, "problems": [], "rewritten": False}
+    d = r.data if isinstance(r.data, dict) else {}
+    score = d.get("score")
+    better = d.get("story") if isinstance(d.get("story"), dict) else None
+    use = (isinstance(score, (int, float)) and score < 7 and better and len(better.get("shots") or []) >= 3)
+    if use:   # keep fields the rewrite may have dropped
+        better.setdefault("format", story.get("format"))
+        better.setdefault("music_mood", story.get("music_mood"))
+    return (better if use else story), r, {"score": score, "problems": d.get("problems") or [], "rewritten": bool(use)}
+
+
 def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None, n_shots: int = 5,
-               seconds: int = 16, product_photo: Optional[bytes] = None, character: Optional[dict] = None):
-    """(story dict, ProviderResult or None). The product photo, if given, lets Gemini see what it is writing about."""
-    r = providers.text.generate_json("story_mediator", _prompt(shop, topic, festival, n_shots, seconds, character),
+               seconds: int = 16, product_photo: Optional[bytes] = None, character: Optional[dict] = None,
+               cast: Optional[list] = None, fmt: str = "story", critic: bool = True):
+    """(story dict, [ProviderResult]). The product photo, if given, lets Gemini see what it is writing about.
+    fmt="game": everyday shop life as a video game (render/game.py). critic: one creative-director pass."""
+    r = providers.text.generate_json("story_mediator",
+                                     _prompt(shop, topic, festival, n_shots, seconds, character, cast, fmt),
                                      STORY_SCHEMA, images=[product_photo] if product_photo else None)
-    story = r.data if isinstance(r.data, dict) and len(r.data.get("shots") or []) >= 3 else FALLBACK
-    return story, r
+    ok = isinstance(r.data, dict) and len(r.data.get("shots") or []) >= 3
+    story = copy.deepcopy(r.data if ok else (GAME_FALLBACK if fmt == "game" else FALLBACK))
+    story.setdefault("format", fmt)
+    results = [r]
+    if critic and ok:
+        story, cr, review = critique_story(providers, story, shop, topic)
+        story["review"] = review
+        if cr is not None:
+            results.append(cr)
+    return story, results
+
+
+def _speaker(shot: dict, cast_ids: dict) -> str:
+    sp = (shot.get("speaker") or "narrator").strip()
+    if sp == "character":
+        return "brand"
+    if sp == "other":   # the first cast member in the frame speaks in their own voice
+        for name in shot.get("cast") or []:
+            if name.lower() in cast_ids:
+                return cast_ids[name.lower()]
+        return "narrator"
+    return cast_ids.get(sp.lower(), "narrator")
 
 
 def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_id: str = "story",
                   brand: Optional[str] = None, brand_local: Optional[str] = None,
                   festival: Optional[str] = None, voice: bool = True,
-                  character: Optional[dict] = None, animate: str = "key") -> ReelSpec:
+                  character: Optional[dict] = None, animate: str = "key", cast: Optional[list] = None,
+                  interior_asset_id: Optional[str] = None, logo_asset_id: Optional[str] = None,
+                  narrator_voice: Optional[str] = None) -> ReelSpec:
     """One AI scene per shot. Product shots are staged with the owner's photos (rotating through them)."""
+    cast = cast or []
+    cast_ids = {m["name"].lower(): m["id"] for m in cast if m.get("name") and m.get("id")}
     scenes = []
     k = 0
     talking = 0   # at most MAX_TALKING lip-synced shots, the cta always allowed (each needs paid video)
@@ -138,9 +244,17 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
         # The rest show their still with a slow zoom (free); the owner can tap "Video banao" on any of them.
         if animate == "key" and shot.get("role") not in VIDEO_ROLES and not src.get("lip_sync"):
             src["ai_use_still"] = True
+        ids = [cast_ids[n.lower()] for n in shot.get("cast") or [] if n.lower() in cast_ids]
+        if ids:
+            src["cast_ids"] = ids[:2]
+        if shot.get("in_shop") and interior_asset_id:
+            src["in_shop"] = True
         if product:
             src.update(product_asset_id=product_asset_ids[k % len(product_asset_ids)], product_mode="staged")
             k += 1
+        g = {key: val for key, val in (shot.get("game") or {}).items() if val}
+        if g.get("intro") and not g["intro"].get("name"):
+            g.pop("intro")
         scenes.append({
             "id": f"s{i + 1}", "type": "ai_shot",
             "duration_s": max(2.5, min(6.0, float(shot.get("seconds") or 3.5))),
@@ -150,11 +264,13 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
             "text": {"content": shot.get("text") or "", "position": "top", "style": "poster",
                      "scale": 1.25 if shot.get("role") in ("hook", "cta") else 1.1},
             "voice": {"line": (shot.get("voice") or None) if voice else None,
-                      "style": shot.get("voice_style") or None},
+                      "style": shot.get("voice_style") or None, "speaker": _speaker(shot, cast_ids)},
             "source": src,
+            "game": g or None,
         })
     return ReelSpec.model_validate({
         "id": reel_id, "shop_id": shop_id, "title": story.get("title", ""), "festival_id": festival,
         "text_style": "pop", "brand_name": brand, "brand_local": brand_local, "scenes": scenes,
-        "music": {"mood": story.get("music_mood")}, "character": character,
+        "music": {"mood": story.get("music_mood")}, "character": character, "cast": cast,
+        "interior_asset_id": interior_asset_id, "logo_asset_id": logo_asset_id, "narrator_voice": narrator_voice,
     })

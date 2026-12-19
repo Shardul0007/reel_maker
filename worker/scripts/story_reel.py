@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import storage  # noqa: E402
 from providers import get_providers  # noqa: E402
 from render.ai_music import add_ai_music  # noqa: E402
+from render.cast import make_cast  # noqa: E402
 from render.character import make_character  # noqa: E402
 from render.reel import render_reel  # noqa: E402
 from render.story import plan_story, story_to_spec  # noqa: E402
@@ -33,6 +34,12 @@ ap.add_argument("--character", help="character.json from an earlier run (reuse t
 ap.add_argument("--no-character", action="store_true")
 ap.add_argument("--quality", default="final", choices=["preview", "draft", "final"])
 ap.add_argument("--animate", default="key", choices=["key", "all"], help="paid video on key shots only, or all")
+ap.add_argument("--format", default="story", choices=["story", "game"], help="game: everyday life as a game mission")
+ap.add_argument("--cast", help="cast.json from an earlier run (reuse the shop's recurring customers)")
+ap.add_argument("--new-cast", type=int, default=0, help="design N recurring customers (about Rs 3.6 each)")
+ap.add_argument("--interior", help="a photo of the shop's real interior")
+ap.add_argument("--logo", help="the shop's logo (PNG), pasted on the last shot")
+ap.add_argument("--no-critic", action="store_true")
 a = ap.parse_args()
 out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 p = get_providers()
@@ -48,17 +55,33 @@ elif not a.no_character:
     (out / "character.json").write_text(json.dumps(char, ensure_ascii=False, indent=2), encoding="utf-8")
     shutil.copyfile(storage.asset_path(shop_id, char["image_asset_id"]), out / "character.png")
     print("character:", char["name"], "|", char["description"][:120])
-story, _ = plan_story(p, shop, a.topic, a.festival, n_shots=a.shots, product_photo=photos[0], character=char)
+pre_costs = list(char_costs) if not a.character and not a.no_character else []
+cast = []
+if a.cast:
+    cast = json.loads(Path(a.cast).read_text(encoding="utf-8"))
+elif a.new_cast:
+    cast, cast_costs = make_cast(p, shop_id, shop, a.new_cast)
+    pre_costs += cast_costs
+    (out / "cast.json").write_text(json.dumps(cast, ensure_ascii=False, indent=2), encoding="utf-8")
+    for m in cast:
+        shutil.copyfile(storage.asset_path(shop_id, m["image_asset_id"]), out / f"cast_{m['id']}.png")
+        print("cast:", m["name"], "|", m["role"])
+story, plan_costs = plan_story(p, shop, a.topic, a.festival, n_shots=a.shots, product_photo=photos[0],
+                               character=char, cast=cast, fmt=a.format, critic=not a.no_critic)
+pre_costs += [c for c in plan_costs if c is not None]
 (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
 print("story:", story["title"], "|", story["concept"])
+print("critic:", story.get("review"))
 ids = [storage.save_upload(shop_id, b, "png") for b in photos]
+interior = storage.save_upload(shop_id, Path(a.interior).read_bytes(), "jpg") if a.interior else None
+logo = storage.save_upload(shop_id, Path(a.logo).read_bytes(), "png") if a.logo else None
 spec = story_to_spec(story, shop_id, ids, brand=a.shop, brand_local=a.local, festival=a.festival, character=char,
-                     animate=a.animate)
+                     animate=a.animate, cast=cast, interior_asset_id=interior, logo_asset_id=logo)
 spec.quality = a.quality
 music_costs = []
 spec = add_ai_music(spec, story.get("concept", ""), music_costs)   # fresh instrumental (Lyria 3), if a fal key is set
 spec, final, rep = render_reel(spec, p)
-rep.costs += music_costs
+rep.costs += music_costs + pre_costs
 shutil.copyfile(storage.asset_path(shop_id, final), out / "story_reel.mp4")
 (out / "spec.json").write_text(spec.model_dump_json(indent=2), encoding="utf-8")   # to re-render or edit a shot
 print(f"done in {rep.seconds:.0f}s, Rs {sum(c.cost_inr for c in rep.costs):.2f} ->", out / "story_reel.mp4")

@@ -72,8 +72,14 @@ def _fal(endpoint: str, body: dict) -> bytes:
     return a.content
 
 
+# Gemini TTS voices for the cast (the narrator is Kore). Leda is left out: it added words in our test.
+FEMALE_VOICES = ["Aoede", "Despina", "Callirrhoe", "Sulafat", "Autonoe", "Erinome"]
+MALE_VOICES = ["Puck", "Charon", "Orus", "Fenrir"]
+
+
 def synthesize(providers, line: str, style: Optional[str], language: str = "hi-IN", speaker: Optional[str] = None,
-               pace: float = 1.0) -> ProviderResult:
+               pace: float = 1.0, voice_name: Optional[str] = None, who: Optional[str] = None) -> ProviderResult:
+    """voice_name: the Gemini TTS voice for this speaker; who: a short description of the speaker for delivery."""
     """WAV bytes of the line, read with its emotion. Falls back to Sarvam if the expressive engine fails."""
     live_tts = getattr(providers.tts, "_live", providers.tts)
     eng = "sarvam" if type(live_tts).__name__.startswith("Mock") else engine()   # mock mode (and tests): never paid
@@ -89,8 +95,9 @@ def synthesize(providers, line: str, style: Optional[str], language: str = "hi-I
             else:
                 tags = ", ".join(t.strip("[]") for t in TAG.findall(line))
                 direction = "; ".join(x for x in (style, tags) if x)
-                audio = _fal(endpoint, {"prompt": words, "voice": env("GEMINI_TTS_VOICE") or "Kore",
-                                        "style_instructions": "Young woman from Delhi speaking natural, lively "
+                person = who or "Young woman from Delhi"
+                audio = _fal(endpoint, {"prompt": words, "voice": voice_name or env("GEMINI_TTS_VOICE") or "Kore",
+                                        "style_instructions": f"{person} speaking natural, lively "
                                                               f"Hinglish{', ' + direction if direction else ''}"})
                 chars = len(words)
             return ProviderResult(data=_to_wav(audio), cost_inr=chars / 1000 * usd_per_1k * USD_TO_INR,

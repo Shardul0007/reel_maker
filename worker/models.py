@@ -31,6 +31,8 @@ class SceneSource(BaseModel):
     # changed 18 Dec 2026), then the video model animates it. "overlay": the cut-out is laid over the AI video.
     product_mode: Literal["overlay", "staged"] = "overlay"
     with_character: bool = False      # the shop's character (spec.character) appears in this shot
+    cast_ids: list[str] = Field(default_factory=list)   # other cast members in the frame (spec.cast ids)
+    in_shop: bool = False             # the shot is inside the shop: its real interior photo is a reference
     lip_sync: bool = False            # the character speaks this shot's voice line on screen (render/lipsync.py)
     angle_of: Optional[str] = None    # id of the earlier scene this shot re-frames: same moment, another camera angle
     angle: Optional[str] = None       # the new angle, e.g. "close-up on her hands", "low angle", "over the shoulder"
@@ -81,6 +83,9 @@ class SceneVoice(BaseModel):
     # Delivery direction for the expressive voice (render/voice.py), e.g. "excited, like showing a friend".
     # The line itself may carry inline emotion tags such as "[sighs]" or "[excited]"; captions never show them.
     style: Optional[str] = None
+    # Who speaks the line: "narrator" (default), "brand" (the shop's character) or a spec.cast id. Each has its
+    # own voice (render/voice.py), so a reel sounds like people talking, not one announcer.
+    speaker: Optional[str] = None
     audio_asset_id: Optional[str] = None
     audio_duration_s: Optional[float] = None
 
@@ -103,6 +108,9 @@ class Scene(BaseModel):
     # previous scene's last frame into this one: whip_left/whip_right (fast blurred pan, matches a camera move),
     # zoom (punch into the new shot), slide_up (matches a tilt), dissolve (soft, time passing), flash (white flash).
     transition: Literal["cut", "fade", "whip_left", "whip_right", "zoom", "slide_up", "dissolve", "flash"] = "cut"
+    # Game layer (render/game.py), any subset: {"mission": {"title", "objectives": [..]}, "intro": {"name", "tag"},
+    # "xp": "+100 DRIP", "complete": {"title", "objectives": [..]}}. Drawn by us, never by the AI.
+    game: Optional[dict] = None
     render: SceneRender = Field(default_factory=SceneRender)
 
     def final_duration(self) -> float:
@@ -156,6 +164,12 @@ class ReelSpec(BaseModel):
     # The shop's recurring character (render/character.py): {name, description, personality, catchphrase,
     # image_asset_id}. Shots with source.with_character show this person, drawn from the reference portrait.
     character: Optional[dict] = None
+    # Recurring customers of the shop (render/cast.py): [{id, name, role, description, personality, catchphrase,
+    # voice, image_asset_id}]. Shots list who is in the frame in source.cast_ids.
+    cast: list[dict] = Field(default_factory=list)
+    narrator_voice: Optional[str] = None    # Gemini TTS voice for the narrator (default Kore)
+    interior_asset_id: Optional[str] = None # a photo of the shop's real interior, for shots inside the shop
+    logo_asset_id: Optional[str] = None     # the shop's real logo: pasted on the last scene (never drawn by AI)
     version: int = 1
     scenes: list[Scene] = Field(default_factory=list)
 
@@ -237,7 +251,7 @@ def apply_patch(spec: ReelSpec, patch: SmartEditPatch, allowed: set[str] = DEMO_
         setattr(obj, parts[-1], change.value)
         if change.field in ("source.product_asset_id", "source.product_scale"):
             scene.source.product_cutout_asset_id = None   # cut out again at the new size
-        if change.field in ("voice.line", "voice.language", "voice.style"):
+        if change.field in ("voice.line", "voice.language", "voice.style", "voice.speaker"):
             scene.voice.audio_asset_id = None      # voice must be regenerated
             scene.voice.audio_duration_s = None
         if change.field == "source.ai_prompt":

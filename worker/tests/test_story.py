@@ -17,7 +17,7 @@ def test_story_reel_renders_in_mock_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(to, "LOCAL_MEDIA_DIR", tmp_path)
     p = Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
     story, _ = plan_story(p, {"name": "Gupta Boutique", "category": "boutique"}, "Diwali blouses", "diwali")
-    assert story is FALLBACK                     # mock text has no story: the built-in one is used
+    assert story["title"] == FALLBACK["title"]   # mock text has no story: the built-in one is used
     buf = io.BytesIO(); Image.new("RGB", (400, 500), (120, 20, 40)).save(buf, format="PNG")
     prod = storage.save_upload("s", buf.getvalue(), "png")
     spec = story_to_spec(story, "s", [prod], brand="Gupta Boutique")
