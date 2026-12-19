@@ -156,14 +156,14 @@ def _prompt(shop: dict, topic: str, festival: Optional[str], n: int, seconds: in
 
 
 CRITIC_SCHEMA = {"type": "object", "properties": {
-    "score": {"type": "number"}, "problems": {"type": "array", "items": {"type": "string"}},
-    "story": STORY_SCHEMA}, "required": ["score", "problems"]}
+    "score": {"type": "number"}, "problems": {"type": "array", "items": {"type": "string"}}},
+    "required": ["score", "problems"]}
+PASS_SCORE = 7
 
 
-def critique_story(providers, story: dict, shop: dict, topic: str) -> tuple[dict, Optional[object], dict]:
-    """A second pass as a tough creative director (partner's plan): score the script 1 to 10 on the hook, the story,
-    the product as the turn, the voice lines and the ending; below 7 it rewrites once. Returns
-    (story to use, ProviderResult or None, {"score", "problems", "rewritten"})."""
+def critique_story(providers, story: dict, shop: dict, topic: str) -> tuple[Optional[object], dict]:
+    """A tough creative director (partner's plan) scores the script 1 to 10 and lists its problems.
+    Returns (ProviderResult or None, {"score", "problems"}). Never raises."""
     base = (REPO_ROOT / "prompts" / "story_critic.md").read_text(encoding="utf-8")
     prompt = (base.split("## Prompt", 1)[-1].split("## Output", 1)[0]
               .replace("{{shop}}", json.dumps({k: shop.get(k) for k in ("name", "category", "area")}, ensure_ascii=False))
@@ -172,15 +172,13 @@ def critique_story(providers, story: dict, shop: dict, topic: str) -> tuple[dict
         r = providers.text.generate_json("story_critic", prompt, CRITIC_SCHEMA)
     except Exception as exc:
         print(f"[critic] skipped: {str(exc)[:200]}")
-        return story, None, {"score": None, "problems": [], "rewritten": False}
+        return None, {"score": None, "problems": []}
     d = r.data if isinstance(r.data, dict) else {}
-    score = d.get("score")
-    better = d.get("story") if isinstance(d.get("story"), dict) else None
-    use = (isinstance(score, (int, float)) and score < 7 and better and len(better.get("shots") or []) >= 3)
-    if use:   # keep fields the rewrite may have dropped
-        better.setdefault("format", story.get("format"))
-        better.setdefault("music_mood", story.get("music_mood"))
-    return (better if use else story), r, {"score": score, "problems": d.get("problems") or [], "rewritten": bool(use)}
+    return r, {"score": d.get("score"), "problems": [str(x) for x in d.get("problems") or []][:5]}
+
+
+def _usable(data) -> bool:
+    return isinstance(data, dict) and len(data.get("shots") or []) >= 3
 
 
 def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None, n_shots: int = 5,
@@ -188,18 +186,28 @@ def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None
                cast: Optional[list] = None, fmt: str = "story", critic: bool = True):
     """(story dict, [ProviderResult]). The product photo, if given, lets Gemini see what it is writing about.
     fmt="game": everyday shop life as a video game (render/game.py). critic: one creative-director pass."""
-    r = providers.text.generate_json("story_mediator",
-                                     _prompt(shop, topic, festival, n_shots, seconds, character, cast, fmt),
-                                     STORY_SCHEMA, images=[product_photo] if product_photo else None)
-    ok = isinstance(r.data, dict) and len(r.data.get("shots") or []) >= 3
+    prompt = _prompt(shop, topic, festival, n_shots, seconds, character, cast, fmt)
+    images = [product_photo] if product_photo else None
+    r = providers.text.generate_json("story_mediator", prompt, STORY_SCHEMA, images=images)
+    ok = _usable(r.data)
     story = copy.deepcopy(r.data if ok else (GAME_FALLBACK if fmt == "game" else FALLBACK))
-    story.setdefault("format", fmt)
     results = [r]
     if critic and ok:
-        story, cr, review = critique_story(providers, story, shop, topic)
+        # The critic only judges; the mediator, which knows every rule (cast, game cards, speakers), writes the
+        # second draft from its notes. One rewrite at most.
+        cr, review = critique_story(providers, story, shop, topic)
+        results += [cr] if cr is not None else []
+        review["rewritten"] = False
+        if isinstance(review["score"], (int, float)) and review["score"] < PASS_SCORE and review["problems"]:
+            notes = (f"\n\nA tough creative director scored your first draft {review['score']}/10.\nFirst draft: "
+                     f"{json.dumps(story, ensure_ascii=False)}\nProblems: {'; '.join(review['problems'])}\n"
+                     "Write a clearly better reel that fixes these problems while following every rule above.")
+            r2 = providers.text.generate_json("story_mediator", prompt + notes, STORY_SCHEMA, images=images)
+            results.append(r2)
+            if _usable(r2.data):
+                story, review["rewritten"] = copy.deepcopy(r2.data), True
         story["review"] = review
-        if cr is not None:
-            results.append(cr)
+    story.setdefault("format", fmt)
     return story, results
 
 

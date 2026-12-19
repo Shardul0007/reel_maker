@@ -77,20 +77,25 @@ def test_game_reel_renders_with_logo(tmp_path, monkeypatch):
 
 def test_critic_and_still_check_are_free_in_mock_mode():
     p = Providers(text=MockText(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
-    story, r, review = critique_story(p, GAME_FALLBACK, {"name": "x"}, "t")
-    assert story is GAME_FALLBACK and not review["rewritten"]
+    r, review = critique_story(p, GAME_FALLBACK, {"name": "x"}, "t")
+    assert review["score"] is None
     costs = []
     assert qa.check_still(p, b"png", "a boutique", costs) == {"ok": True, "problems": []} and costs == []
 
 
-def test_critic_rewrites_weak_scripts():
+def test_weak_script_is_rewritten_by_the_mediator_once():
     from providers.base import ProviderResult
+    calls = []
 
-    class Critic(MockText):
+    class Text(MockText):
         def generate_json(self, task, prompt, schema, images=None, videos=None):
-            better = dict(GAME_FALLBACK, title="Better")
-            return ProviderResult(data={"score": 4, "problems": ["calm hook"], "story": better}, cost_inr=0.01,
-                                  model="critic")
-    p = Providers(text=Critic(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
-    story, r, review = critique_story(p, GAME_FALLBACK, {"name": "x"}, "t")
-    assert story["title"] == "Better" and review == {"score": 4, "problems": ["calm hook"], "rewritten": True}
+            calls.append((task, prompt))
+            if task == "story_critic":
+                return ProviderResult(data={"score": 4, "problems": ["calm hook"]}, cost_inr=0.01, model="critic")
+            title = "Second" if "calm hook" in prompt else "First"
+            return ProviderResult(data=dict(GAME_FALLBACK, title=title), cost_inr=0.01, model="writer")
+    p = Providers(text=Text(), image=MockImage(), video=MockVideo(), stt=MockSTT(), tts=MockTTS())
+    story, results = plan_story(p, {"name": "x"}, "t", fmt="game")
+    assert story["title"] == "Second" and story["review"] == {"score": 4, "problems": ["calm hook"], "rewritten": True}
+    assert [c[0] for c in calls] == ["story_mediator", "story_critic", "story_mediator"] and len(results) == 3
+    assert story["shots"][0]["game"]["mission"]       # the rewrite keeps the game cards (the mediator writes it)

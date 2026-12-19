@@ -59,7 +59,7 @@ def game_ass(game: dict, width: int, height: int, duration: float, talking: bool
     g = game or {}
     W, H = width, height
     font = "Baloo 2 ExtraBold"
-    big, mid, small = round(W * 0.085), round(W * 0.055), round(W * 0.040)
+    big, mid, small = round(W * 0.085), round(W * 0.055), round(W * 0.048)
     styles = [
         f"Style: Big,{font},{big},{ass_color('FFFFFF')},{ass_color('FFFFFF')},{ass_color(INK)},{ass_color('000000', 0x50)},"
         f"0,0,0,0,100,100,1,0,1,{big * 0.07:.1f},{big * 0.06:.1f},7,0,0,0,1",

@@ -35,10 +35,19 @@ def music_prompt(spec: ReelSpec, concept: str = "") -> str:
 
 
 def add_ai_music(spec: ReelSpec, concept: str = "", costs: Optional[list] = None) -> ReelSpec:
-    """Generate and attach a track if the owner hasn't chosen music. Returns the (copied) spec."""
+    """Generate and attach a track if the owner hasn't chosen music. Returns the (copied) spec.
+    If Lyria fails (no fal balance, a timeout), the reel goes ahead without fresh music instead of failing."""
     out = spec.model_copy(deep=True)
     if out.music.track or not has_key("FAL_KEY"):
         return out
+    try:
+        return _generate(out, concept, costs)
+    except Exception as exc:
+        print(f"[music] no fresh track, continuing without: {str(exc)[:200]}")
+        return out
+
+
+def _generate(out: ReelSpec, concept: str, costs: Optional[list]) -> ReelSpec:
     resp = requests.post(f"https://fal.run/{MODEL}", timeout=180,
                          headers={"Authorization": f"Key {env('FAL_KEY')}"},
                          json={"prompt": music_prompt(out, concept)})

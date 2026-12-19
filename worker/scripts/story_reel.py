@@ -40,6 +40,7 @@ ap.add_argument("--new-cast", type=int, default=0, help="design N recurring cust
 ap.add_argument("--interior", help="a photo of the shop's real interior")
 ap.add_argument("--logo", help="the shop's logo (PNG), pasted on the last shot")
 ap.add_argument("--no-critic", action="store_true")
+ap.add_argument("--story", help="story.json from an earlier run (skip planning)")
 a = ap.parse_args()
 out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 p = get_providers()
@@ -66,8 +67,11 @@ elif a.new_cast:
     for m in cast:
         shutil.copyfile(storage.asset_path(shop_id, m["image_asset_id"]), out / f"cast_{m['id']}.png")
         print("cast:", m["name"], "|", m["role"])
-story, plan_costs = plan_story(p, shop, a.topic, a.festival, n_shots=a.shots, product_photo=photos[0],
-                               character=char, cast=cast, fmt=a.format, critic=not a.no_critic)
+if a.story:
+    story, plan_costs = json.loads(Path(a.story).read_text(encoding="utf-8")), []
+else:
+    story, plan_costs = plan_story(p, shop, a.topic, a.festival, n_shots=a.shots, product_photo=photos[0],
+                                   character=char, cast=cast, fmt=a.format, critic=not a.no_critic)
 pre_costs += [c for c in plan_costs if c is not None]
 (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
 print("story:", story["title"], "|", story["concept"])
