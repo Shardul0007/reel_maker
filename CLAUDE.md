@@ -64,7 +64,8 @@ docs/       Everything we decided.
 | Post backgrounds, AI-scene stills | Nano Banana 3 (`gemini-nano-banana-3`), 1K | About ₹3 per image |
 | AI video shots (no product) | H3 Max Turbo, 768p, image-to-video, on fal (`minimax/h3-max-turbo/image-to-video`); fallback MiniMax H3. Tested 18 Dec 2026: `docs/video-model-test.md` | $0.04 per second (about ₹19 per 5 s); about 25 s per clip |
 | Owner's voice notes to text | Sarvam Saaras | About ₹0.5 a minute |
-| Voiceover (expressive, emotion tags) | Gemini 3.8 Flash TTS on fal, voice Kore (`VOICE_ENGINE`); ElevenLabs Eleven v4 or Sarvam Bulbul v4 as options; chosen 18 Dec 2026 as the cheaper of the two good ones | $0.045 per 1,000 characters (about ₹1 a reel) |
+| Voiceover (expressive, emotion tags) | Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) on Google directly with the Gemini key (19 Dec 2026; fal's copy is the second try), narrator Kore, each character their own voice; ElevenLabs Eleven v4 or Sarvam Bulbul v4 as options | About $0.002 per 10 s of speech (about ₹0.4 a reel; doubles on 1 Jan 2027) |
+| Trends, festivals, events per area | Gemini 3.8 Flash with Google Search grounding, shaped by Gemini 3.1 Flash-Lite (`worker/render/trends.py`), once a day per area; added 19 Dec 2026 | About ₹1 to ₹6 a day per area; first 5,000 searches a month free |
 | Talking shots (lip sync) | HeyGen Avatar 6 Turbo on fal (`LIPSYNC_ENGINE=heygen`); H3 Max Lip Sync or LatentSync as options; chosen 19 Dec 2026 | $0.05 per second of voice (about ₹17 a talking shot) |
 | Read-back, Hindi fallback voice | Sarvam Bulbul v4 | ₹2 per 1,000 characters |
 | Reel background music (fresh per reel, instrumental) | Lyria 3 on fal (`fal-ai/lyria3`), 30 s, commercial use; added 18 Dec 2026 | $0.04 per track (about ₹3.7) |

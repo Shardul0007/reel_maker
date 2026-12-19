@@ -114,6 +114,30 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
   (`voice.style`) in each scene editor.
 
+**P0g. Trend, festival and event reels; better voice; more cuts** (19 Dec 2026, Shardul; engine done, tested
+live at preview quality: "Aura Loss Meter" trend on India vs Sri Lanka match day, 19 s, Rs 36)
+- **Trends** (`worker/render/trends.py`): `fetch_trends(area, city, category=)` searches Google (Gemini 3.8 Flash
+  with Search grounding) for what is spreading right now: named viral formats, memes and edit styles, brand
+  moment-marketing, and festivals, seasons and local events in the next 3 weeks. Each trend comes back with a
+  recipe (hook, shot pattern, on-screen text, voice, pacing, sound, look), `fits`, `caution` and `sources`.
+  Cached per area per day in `media/trends/` (one search serves every shop in the area; about Rs 1 to 6 a day).
+  `rank_trends(trends, shop)` orders them for a shop. Our first live run (19 Dec 2026, Paschim Vihar) found "Just a
+  Chill Guy", "Aura Loss Meter", "67", "Nihilist Penguin", Christmas, a New Year sale and the India vs SL T20Is.
+- **Reels in a trend**: `plan_story(..., trend=t, moment=m)`: the reel follows the trend's recipe, set in a
+  festival or event if one is given. We copy the mechanic, never a character, artwork, song or trademark.
+  `story["trend_sound"]` is a trending audio the owner can add inside Instagram (we never mix it in).
+- **App (your part)**: the "Reel banao" screen shows idea cards built from `rank_trends`: the trend's name,
+  `what_it_is`, `example_hook`, when, and a "+ festival/event" chip to combine one trend with one moment. A
+  "Naye trends" button calls `fetch_trends(..., refresh=True)`. Run `fetch_trends` once a day per area from the
+  job runner (a cron job) so the cards open instantly.
+- **Voice**: Gemini 3.8 Flash TTS now runs on Google directly with the Gemini key (no fal needed, about Rs 0.4 a
+  reel). Gotcha found in testing: a plain "Say it like this: ..." prompt gets read out loud; `render/voice.py`
+  uses a profile / director's notes / transcript layout that speaks only the line.
+- **More cuts, almost free**: the still check also marks 1 or 2 detail boxes per still (`source.ai_cuts`), and
+  the shot cuts wide, then to those close-ups. Story reels are now 7 shots of about 2.5 s by default, about half
+  with no voice line. App: nothing needed; a "close-up cuts" toggle in the scene editor is optional (empty
+  `ai_cuts` turns them off).
+
 **P0f. Cast, voices per person, critic, still check, game reels** (19 Dec 2026, Shardul; engine done, tested live
 at preview quality: 5 shots, 18 s, Rs 37. Background and the gap check against your V1 plan:
 `docs/game-style-research.md` on `shardul/video-engine`)
