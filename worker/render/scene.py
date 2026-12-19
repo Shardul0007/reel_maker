@@ -210,19 +210,19 @@ def _ensure_ai_clip(scene: Scene, spec: ReelSpec, providers: Providers,
 
 def _ensure_talking_clip(scene: Scene, spec: ReelSpec, providers: Providers, still: Path, voice: Optional[Path],
                          want: str, costs: list[ProviderResult]) -> Optional[Path]:
-    """Talking shots with the h3 engine: the whole clip comes from H3 Max Lip Sync (render/lipsync.py).
-    None means: use the normal Turbo clip (not a talking shot, other engine, or H3 Max Lip Sync failed)."""
+    """Talking shots (heygen or h3 engine): the whole clip comes from the talking model (render/lipsync.py).
+    None means: use the normal Turbo clip (not a talking shot, latentsync engine, or the talking model failed)."""
     from . import lipsync
     src = scene.source
-    if not (src.lip_sync and voice and lipsync.engine() == "h3" and lipsync.available(providers)):
+    if not (src.lip_sync and voice and lipsync.engine() in ("heygen", "h3") and lipsync.available(providers)):
         return None
     if src.ai_synced_clip_asset_id and src.ai_synced_from == f"{src.ai_clip_asset_id}:{scene.voice.audio_asset_id}":
         return None    # an earlier LatentSync take still matches this clip and voice: keep it
-    key = f"h3:{scene.voice.audio_asset_id}"
-    if src.ai_clip_asset_id and src.ai_synced_from == key:
+    key = f"talk:{scene.voice.audio_asset_id}"
+    if src.ai_clip_asset_id and src.ai_synced_from in (key, f"h3:{scene.voice.audio_asset_id}"):
         return asset_path(spec.shop_id, src.ai_clip_asset_id)
     try:
-        r = lipsync.talking_clip(still, voice, want)
+        r = lipsync.talking_clip(still, voice, want, scene.voice.style or "")
     except Exception as exc:   # fall back to the Turbo clip (plus LatentSync)
         scene.render.error = "talking clip failed, Turbo clip used: " + str(exc)[:300]
         return None
@@ -239,7 +239,7 @@ def _ensure_lip_sync(scene: Scene, spec: ReelSpec, providers: Providers, clip: P
     src = scene.source
     if not (src.lip_sync and voice and src.ai_clip_asset_id and lipsync.available(providers)):
         return clip
-    if (src.ai_synced_from or "").startswith("h3:"):   # already a talking clip from H3 Max Lip Sync
+    if (src.ai_synced_from or "").startswith(("talk:", "h3:")):   # already a whole talking clip
         return clip
     key = f"{src.ai_clip_asset_id}:{scene.voice.audio_asset_id}"
     if src.ai_synced_clip_asset_id and src.ai_synced_from == key:

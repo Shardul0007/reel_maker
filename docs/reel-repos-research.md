@@ -38,7 +38,9 @@ when video fails, music under the voice, lip sync on character lines (chest-up f
 
 | Model | Price | Notes |
 | --- | --- | --- |
-| `minimax/h3-max/lip-sync/image-to-video` (default since 18 Dec 2026, most natural in our side-by-side test) | $0.05/s at 480P, $0.08/s at 768P | Image plus voice to the whole talking clip |
+| `heygen/avatar-6/turbo/image-to-video` (default since 19 Dec 2026: as natural as H3 in our test, half the price) | $0.05 per second of voice, no minimum, 1080p | Photo plus voice to the whole talking clip, about 45 s |
+| `fal-ai/kling-video/ai-avatar/v2/standard` | $0.056/s | Similar look; very slow in our test |
+| `minimax/h3-max/lip-sync/image-to-video` | $0.05/s at 480P, $0.08/s at 768P | Image plus voice to the whole talking clip |
 | `fal-ai/latentsync` (cheap option) | $0.005 per second on fal's pricing API; one source says $0.20 flat, check the fal dashboard | Redraws only the mouth on our Turbo clip |
 | `minimax/h3-max/lip-sync/image-to-video` | $0.05/s | Image plus audio to a talking clip; needs at least 5 s of audio |
 | `fal-ai/kling-video/lipsync/audio-to-video` | $0.014/s, in 5 s steps | Slow (about 12 minutes), needs 720p or more |

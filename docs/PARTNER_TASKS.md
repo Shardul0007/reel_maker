@@ -123,9 +123,10 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   `source.angle_of` + `source.angle`: its first frame is the previous shot's frame re-shot from that angle by
   Nano Banana (same people, light, place), and it cuts straight in. App: "Naya angle" button on a scene adds
   such a shot after it (owner picks close-up / wide / low angle / over the shoulder, or types one).
-- **Lip sync**: talking shots now default to H3 Max Lip Sync (`LIPSYNC_ENGINE=h3`): the whole talking clip is
-  made from the first frame and the voice, face and head move with the words; about Rs 38 a shot at 768P
-  (Rs 23 at 480P drafts). `LIPSYNC_ENGINE=latentsync` keeps the cheap mouth-only sync (about Rs 2).
+- **Lip sync**: talking shots default to HeyGen Avatar 6 Turbo on fal (`LIPSYNC_ENGINE=heygen`, decided
+  19 Dec 2026): the whole talking clip is made from the first frame and the voice, face and head move with the
+  words, 1080p, $0.05 per second of voice (about Rs 17 a line). `h3` (H3 Max Lip Sync, similar look, Rs 38, 5 s
+  minimum) and `latentsync` (mouth only, Rs 2) remain options.
 
 **P0d. Cheaper reels: preview first, video only where it matters** (18 Dec 2026, Shardul; engine done)
 - `story_to_spec(..., animate="key")` (default): paid video only on the hook, the reveal and talking shots; the
