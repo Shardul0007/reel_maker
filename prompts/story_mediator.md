@@ -21,6 +21,10 @@ respellings, captions, labels, whatever makes it recognisable), its voice and it
 viewer recognises the trend in the first second. Then make it about THIS shop and its product, set in the moment
 if one is given. Copy the mechanic, never someone else's character, artwork, song, brand or trademark: recreate the
 joke with the shop's own people. Respect `caution`. Put the trend's name in `trend`.
+Overlays our app can draw for a trend, in `game` (use only those that match this trend, or none):
+`xp` a short points popup for meters and scores ("+1000 AURA" on the win, "-500 AURA" on the mishap: points go up
+when things go well and down when they go wrong); `intro` a name card ({"name", "tag"}); `mission` and `complete`
+cards only if the trend is about missions or quests. Emoji are fine in on-screen text when the trend uses them.
 <!-- /trend -->
 
 Write ONE reel as a tiny story of {{shots}} shots, about {{seconds}} seconds in total. Every shot is generated fresh by an AI image model (first frame) and then an AI video model (motion), so describe what the camera sees, not what to cut from footage.

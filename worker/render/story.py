@@ -204,8 +204,6 @@ def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None
     trend: a current trend from render/trends.py whose recipe the reel follows; moment: a festival, season or
     event (also from trends.py) the reel is set in. fmt="game": game cards (render/game.py). critic: one
     creative-director pass."""
-    if trend and "game" in json.dumps(trend.get("recipe") or {}).lower():
-        fmt = "game"
     prompt = _prompt(shop, topic, festival, n_shots, seconds, character, cast, fmt, trend, moment)
     images = [product_photo] if product_photo else None
     r = providers.text.generate_json("story_mediator", prompt, STORY_SCHEMA, images=images)
