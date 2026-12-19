@@ -17,7 +17,7 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
 | Service | In Shardul's `.env` | Notes |
 | --- | --- | --- |
 | Gemini text + Nano Banana 3 | working | `gemini-nano-banana-3` is on the key (checked) |
-| fal (video) | working | About $9 left after the $1 model test. Set `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` |
+| fal (video) | **balance empty (19 Dec 2026)** | Top up at fal.ai/dashboard/billing. Set `FAL_VIDEO_MODEL=minimax/h3-max-turbo/image-to-video` |
 | Sarvam | key set | `SARVAM_TTS_SPEAKER` is still `PLACEHOLDER`: pick a stock Hindi voice |
 | Supabase | working | Tables created from `db/schema.sql`; the job runner passed a live check (`scripts/supabase_check.py`) |
 | Cloudflare R2 | coming | Until it is set, files stay in `LOCAL_MEDIA_DIR`; nothing breaks |
@@ -113,6 +113,36 @@ Hi! This file is your task list. Shardul builds the video engine; you own **APIs
   All three read Hinglish word for word in our test; Gemini's Leda voice added words, so don't use it. Samples:
   `output/voices/compare_*.mp3` on Shardul's laptop. App: a voice picker in settings and a "kaise bole" box
   (`voice.style`) in each scene editor.
+
+**P0f. Cast, voices per person, critic, still check, game reels** (19 Dec 2026, Shardul; engine done, tested live
+at preview quality: 5 shots, 18 s, Rs 37. Background and the gap check against your V1 plan:
+`docs/game-style-research.md` on `shardul/video-engine`)
+- **Top up fal first.** The balance ran out on 19 Dec 2026 ("Exhausted balance"), so video, Lyria music, Gemini
+  TTS and HeyGen all stop until it is topped up. Voice falls back to Sarvam and music is skipped, so reels still
+  render (preview quality needs no fal).
+- **Cast** (your plan's five customer characters): `render/cast.py`, `make_cast(providers, shop_id, shop, n)`
+  designs n recurring customers (name, role, look, personality, catchphrase, gender), draws one portrait each
+  (about Rs 3.6) and gives each their own Gemini TTS voice. Store them with the shop and pass `cast=` to
+  `plan_story` and `story_to_spec`. App: a "Cast" card in setup next to the brand character (swap, rename,
+  "Naya banao").
+- **A voice per speaker**: `scene.voice.speaker` is `narrator` (Kore), `brand` (the brand character's `voice`,
+  e.g. Aoede) or a cast id (`c1`...). The planner fills it. App: a speaker picker in the scene editor.
+- **Critic pass**: `plan_story(..., critic=True)` scores the script 1 to 10 (`prompts/story_critic.md`); below 7
+  the story writer writes a second draft from the critic's notes. The result is in `story["review"]`
+  {score, problems, rewritten}. Costs about Rs 0.3. App: nothing needed; optionally show "AI director: 8/10".
+- **Still check**: every first frame is checked by Gemini (hands, faces, text in the image) and re-made once
+  with the problems named; if it still fails, `scene.render.error` says why (show it on the storyboard card).
+  `STILL_QA=0` turns it off.
+- **Shop interior and logo**: `story_to_spec(..., interior_asset_id=, logo_asset_id=)`. In-shop shots
+  (`source.in_shop`, set by the planner) use the shop's real interior photo, so locals recognise the place; the
+  real logo is pasted on the last shot (never drawn by AI). App: ask for one interior photo and the logo in setup.
+- **Game reels** (`plan_story(..., fmt="game")`): everyday problems as a video-game mission, the format behind the
+  "GTA-style" and "Roblox-style" trend. `scene.game` holds any of `mission` (NEW MISSION card on the hook),
+  `intro` (freeze frame plus name card "MEERA DIDI · LVL 99 Fitting Boss"), `xp` ("+100 DRIP" popup) and
+  `complete` (MISSION COMPLETE, objectives ticked), all drawn by us with our own sounds (`render/game.py`).
+  Generic game words only: never a game's name, logo, font, screens or phrases. App: a format choice on the
+  idea card ("Story" or "Game mission"), and in the scene editor the mission title, objectives, name tag and
+  XP text are editable fields.
 
 **P0e. Transitions, camera angles, better lip sync** (18 Dec 2026, Shardul; engine done, tested live)
 - **Transitions**: `scene.transition` now also takes `whip_left`, `whip_right`, `zoom`, `slide_up`, `dissolve`,
