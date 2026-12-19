@@ -28,7 +28,7 @@ ap.add_argument("--local")
 ap.add_argument("--category", default="")
 ap.add_argument("--area", default="")
 ap.add_argument("--festival")
-ap.add_argument("--shots", type=int, default=5)
+ap.add_argument("--shots", type=int, default=7)
 ap.add_argument("--out", default="../output/story")
 ap.add_argument("--character", help="character.json from an earlier run (reuse the shop's character)")
 ap.add_argument("--no-character", action="store_true")
@@ -41,6 +41,9 @@ ap.add_argument("--interior", help="a photo of the shop's real interior")
 ap.add_argument("--logo", help="the shop's logo (PNG), pasted on the last shot")
 ap.add_argument("--no-critic", action="store_true")
 ap.add_argument("--story", help="story.json from an earlier run (skip planning)")
+ap.add_argument("--trend", help="a trend's id or name from today's trends for --area (render/trends.py)")
+ap.add_argument("--moment", help="a festival or event's id or name from the same list")
+ap.add_argument("--city", default="Delhi")
 a = ap.parse_args()
 out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 p = get_providers()
@@ -67,11 +70,20 @@ elif a.new_cast:
     for m in cast:
         shutil.copyfile(storage.asset_path(shop_id, m["image_asset_id"]), out / f"cast_{m['id']}.png")
         print("cast:", m["name"], "|", m["role"])
+trend = moment = None
+if a.trend or a.moment:
+    from render.trends import fetch_trends
+    found, trend_costs = fetch_trends(a.area or a.city, a.city, category=a.category or "local shop")
+    pre_costs += trend_costs
+    pick = lambda q: next((t for t in found if q and q.lower() in (t.get("id", "") + " " + t["name"]).lower()), None)
+    trend, moment = pick(a.trend), pick(a.moment)
+    print("trend:", trend and trend["name"], "| moment:", moment and moment["name"])
 if a.story:
     story, plan_costs = json.loads(Path(a.story).read_text(encoding="utf-8")), []
 else:
     story, plan_costs = plan_story(p, shop, a.topic, a.festival, n_shots=a.shots, product_photo=photos[0],
-                                   character=char, cast=cast, fmt=a.format, critic=not a.no_critic)
+                                   character=char, cast=cast, fmt=a.format, critic=not a.no_critic,
+                                   trend=trend, moment=moment)
 pre_costs += [c for c in plan_costs if c is not None]
 (out / "story.json").write_text(json.dumps(story, ensure_ascii=False, indent=2), encoding="utf-8")
 print("story:", story["title"], "|", story["concept"])

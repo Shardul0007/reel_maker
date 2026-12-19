@@ -80,7 +80,7 @@ def test_critic_and_still_check_are_free_in_mock_mode():
     r, review = critique_story(p, GAME_FALLBACK, {"name": "x"}, "t")
     assert review["score"] is None
     costs = []
-    assert qa.check_still(p, b"png", "a boutique", costs) == {"ok": True, "problems": []} and costs == []
+    assert qa.check_still(p, b"png", "a boutique", costs) == {"ok": True, "problems": [], "details": []} and costs == []
 
 
 def test_weak_script_is_rewritten_by_the_mediator_once():

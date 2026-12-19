@@ -122,14 +122,15 @@ def _checked_still(providers: Providers, prompt: str, make, costs: list[Provider
     from . import qa
     r = make(prompt)
     verdict = qa.check_still(providers, r.data, prompt, costs)
-    if verdict.get("ok", True):
-        return r
-    costs.append(r)          # the first try was paid for too
-    problems = "; ".join(verdict.get("problems") or [])[:400]
-    r2 = make(f"{prompt}. Avoid these problems seen in an earlier attempt: {problems}")
-    if not qa.check_still(providers, r2.data, prompt, costs).get("ok", True):
-        scene.render.error = f"still check: {problems}"[:300]
-    return r2
+    if not verdict.get("ok", True):
+        costs.append(r)          # the first try was paid for too
+        problems = "; ".join(verdict.get("problems") or [])[:400]
+        r = make(f"{prompt}. Avoid these problems seen in an earlier attempt: {problems}")
+        verdict = qa.check_still(providers, r.data, prompt, costs)
+        if not verdict.get("ok", True):
+            scene.render.error = f"still check: {problems}"[:300]
+    scene.source.ai_cuts = verdict.get("details") or []   # free close-up cuts inside the shot
+    return r
 
 
 def _angle_reference(scene: Scene, spec: ReelSpec) -> Optional[Scene]:
@@ -178,7 +179,8 @@ def _ensure_ai_still(scene: Scene, spec: ReelSpec, providers: Providers, costs: 
             src.ai_clip_asset_id = None
             return asset_path(spec.shop_id, src.ai_still_asset_id)
         stage = PRODUCT_STAGE if src.product_asset_id else ""
-        r = providers.image.generate_background(src.ai_prompt.rstrip('. ') + '.' + stage, aspect="9:16")
+        r = _checked_still(providers, src.ai_prompt, lambda prompt: providers.image.generate_background(
+            prompt.rstrip('. ') + '.' + stage, aspect="9:16"), costs, scene)
         costs.append(r)
         src.ai_still_asset_id = save_generated(spec.shop_id, r.data, "png")
         src.ai_clip_asset_id = None
@@ -299,6 +301,25 @@ def _previous(scene: Scene, spec: ReelSpec) -> Optional[Scene]:
 SHOT_PUNCH, SHOT_PUNCH_S, SHOT_DRIFT = 0.14, 0.28, 0.05
 
 
+def _detail_cuts(boxes: list, w: int, h: int, duration: float) -> tuple[list[float], list[str]]:
+    """Cut points and crop filters for close-up cuts inside a shot: wide first, then each detail box, each crop
+    widened to the frame's 9:16 shape and at least 55% of the width (so a 1K still stays sharp enough)."""
+    if not boxes or duration < 2.2:
+        return [], []
+    boxes = boxes[:1] if duration < 3.4 else boxes[:2]
+    cuts = [round(duration * 0.5, 3)] if len(boxes) == 1 else [round(duration * 0.38, 3), round(duration * 0.69, 3)]
+    crops = []
+    for y0, x0, y1, x1 in boxes:
+        cw = max((x1 - x0) * w, (y1 - y0) * h * w / h, 0.55 * w)
+        cw = min(cw, 0.9 * w)
+        ch = cw * h / w
+        cx, cy = (x0 + x1) / 2 * w, (y0 + y1) / 2 * h
+        x = max(0.0, min(w - cw, cx - cw / 2))
+        y = max(0.0, min(h - ch, cy - ch / 2))
+        crops.append(f"crop={int(cw) // 2 * 2}:{int(ch) // 2 * 2}:{int(x)}:{int(y)},scale={w}:{h}:flags=lanczos,setsar=1")
+    return cuts, crops
+
+
 def _shot_energy(w: int, h: int, duration: float, hook: bool) -> str:
     """Story shots keep a slow push-in on top of the AI clip's own motion, so nothing feels static. Only the hook
     opens with a quick zoom-punch; between shots the scene's transition does the work (render/transitions.py)."""
@@ -394,7 +415,19 @@ def render_scene(scene: Scene, spec: ReelSpec, providers: Providers,
 
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
-            graph = [f"[0:v]{vchain}[vb]"]
+            cuts, crops = ([], []) if (scene.type != "ai_shot" or scene.source.lip_sync) else \
+                _detail_cuts(scene.source.ai_cuts, w, h, duration)
+            if cuts:   # wide, then close-ups of the still's best details (free extra cuts)
+                k = len(cuts) + 1
+                edges = [0.0, *cuts, duration + 1.0]
+                parts = [f"[0:v]{vchain},split={k}" + "".join(f"[c{i}]" for i in range(k))]
+                for i in range(k):
+                    crop = f",{crops[i - 1]}" if i else ""
+                    parts.append(f"[c{i}]trim={edges[i]:.3f}:{edges[i + 1]:.3f},setpts=PTS-STARTPTS{crop}[d{i}]")
+                parts.append("".join(f"[d{i}]" for i in range(k)) + f"concat=n={k}:v=1:a=0[vb]")
+                graph = parts
+            else:
+                graph = [f"[0:v]{vchain}[vb]"]
             next_input = 1
             if product:   # the real product over the AI background (golden rule 1: its pixels are never regenerated)
                 inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration:.3f}", "-i", str(product)]

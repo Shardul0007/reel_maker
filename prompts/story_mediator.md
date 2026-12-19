@@ -1,6 +1,6 @@
 # Story mediator (idea to a short film the AI makes fresh)
 
-Used by `worker/render/story.py`. **Inputs:** `{{shop}}` (name, category, area, shop memory, language), `{{character}}` (the shop's brand character), `{{cast}}` (its recurring customers), `{{topic}}`, `{{festival}}`, `{{shots}}`, `{{seconds}}`. The shop's product photo is attached when there is one.
+Used by `worker/render/story.py`. **Inputs:** `{{shop}}` (name, category, area, shop memory, language), `{{character}}` (the shop's brand character), `{{cast}}` (its recurring customers), `{{topic}}`, `{{festival}}`, `{{trend}}` and `{{moment}}` (from `worker/render/trends.py`, optional), `{{shots}}`, `{{seconds}}`. The shop's product photo is attached when there is one.
 
 ## Prompt
 
@@ -11,6 +11,17 @@ Topic: {{topic}}
 Festival: {{festival}}
 The shop's recurring character (works at the shop, solves problems): {{character}}
 The shop's recurring customers (the cast; viewers start to recognise them across reels): {{cast}}
+
+<!-- trend -->
+**Ride a current trend.** This reel joins what people are watching and sharing right now in the shop's city:
+- Trend to follow: {{trend}}
+- Moment to set it in (a festival, season or event): {{moment}}
+Follow the trend's recipe, not just its name: its hook, its shot pattern, its on-screen text style (playful
+respellings, captions, labels, whatever makes it recognisable), its voice and its pacing (`shot_seconds`), so a
+viewer recognises the trend in the first second. Then make it about THIS shop and its product, set in the moment
+if one is given. Copy the mechanic, never someone else's character, artwork, song, brand or trademark: recreate the
+joke with the shop's own people. Respect `caution`. Put the trend's name in `trend`.
+<!-- /trend -->
 
 Write ONE reel as a tiny story of {{shots}} shots, about {{seconds}} seconds in total. Every shot is generated fresh by an AI image model (first frame) and then an AI video model (motion), so describe what the camera sees, not what to cut from footage.
 
@@ -28,7 +39,7 @@ For every shot write:
 - `camera`: one real camera move (push-in, dolly back, orbit, macro slide, crane up, handheld follow, whip pan).
 - `action`: what visibly moves in the 3 seconds, starting immediately (a person turns, fabric swirls, steam rises, petals fall, lights twinkle). Real motion, not a still.
 - `text`: on-screen text, poster markup `kicker | headline | sub` (1 to 3 parts), headline at most 5 words with one `*key word*`. Roman Hinglish unless the shop's language says otherwise.
-- `voice`: one short spoken line (5 to 9 words, so the shot stays about 3 s), with emotion tags in square brackets where the feeling changes, e.g. `[sighs] Diwali aa gayi... [frustrated] aur kuch ready nahi?` or `[gasps] Arre! [excited] Ye dekho!`. Tags: sighs, gasps, laughs, excited, whispers, warmly, frustrated, proud, teasing. Use `...` for a pause. Sound like a real person talking to a friend, not an announcer.
+- `voice`: one short spoken line (4 to 8 words), or empty for a visual-only shot, with emotion tags in square brackets where the feeling changes, e.g. `[sighs] Diwali aa gayi... [frustrated] aur kuch ready nahi?` or `[gasps] Arre! [excited] Ye dekho!`. Tags: sighs, gasps, laughs, excited, whispers, warmly, frustrated, proud, teasing. Use `...` for a pause. Sound like a real person talking to a friend, not an announcer.
 - `voice_style`: how the whole line is delivered (e.g. "dramatic and tired", "warm, smiling").
 - `character`: true when the shop's character is in the frame. If there is a character, put them in at least two shots (usually the hook or build, and the cta), doing something that fits their personality; their lines can be in their own voice and can use their catchphrase. Describe what they do in `first_frame`, not their looks (their looks come from their reference photo).
 - `angle_of_previous` and `angle` (optional, use it in some reels, at most twice): true when this shot shows the SAME moment as the previous shot from another camera angle, like a second camera (wide, then a close-up on her hands on the zari; front, then over her shoulder into the mirror; eye level, then a low angle). `angle` says which. Such a shot cuts straight in (`transition_in` = cut) and can be short (2 to 3 s); its `first_frame` describes what this angle shows.
@@ -36,7 +47,9 @@ For every shot write:
 - `speaker`: who says the voice line. A cast member's name when that customer says it (in their own voice); `character` when the shop's character says it on screen, facing the camera (her mouth will be lip-synced to the voice, so make `first_frame` show her face clearly, mid-shot or closer); `narrator` for a voice-over; `other` for another person in the frame. The character works at the shop and is the one who solves the problem: never cast her as the customer with the problem (that is another person). Give her one or two on-screen lines at most, usually the build and the cta (her catchphrase or an invitation); other lines are `narrator` or `other`., natural {{shop.language}} as a friendly shop owner or narrator would say it.
 - `cast`: names of the shop's recurring customers in this frame (from the cast list; usually one of them is the person with the problem). Describe what they do in `first_frame`, not their looks. Empty when none.
 - `in_shop`: true when the shot takes place inside the shop (its real interior will be used, so locals recognise it).
-- `seconds`: 2.5 to 4.
+- `seconds`: 1.5 to 3.5. Quick cuts keep people watching: most shots 2 to 2.5 s.
+- About half the shots carry the story with no voice line at all (`voice` empty): a reaction, a detail, a
+  quick cut on the beat. The voice lines that remain carry the story; keep each one short.
 - `product`: true when the product is in the frame.
 
 <!-- game -->

@@ -60,8 +60,9 @@ STORY_SCHEMA = {
         "concept": {"type": "string"},
         "why_it_works": {"type": "string"},
         "music_mood": {"type": "string"},
-        "format": {"type": "string", "enum": ["story", "game"]},
-        "shots": {"type": "array", "minItems": 4, "maxItems": 6, "items": SHOT_SCHEMA},
+        "format": {"type": "string"},
+        "trend": {"type": "string"},
+        "shots": {"type": "array", "minItems": 4, "maxItems": 8, "items": SHOT_SCHEMA},
     },
     "required": ["title", "concept", "shots"],
 }
@@ -141,12 +142,26 @@ def _people(character: Optional[dict], cast: Optional[list]) -> tuple[str, str]:
     return brand, others
 
 
+TREND_KEYS = ("name", "kind", "when", "what_it_is", "why_it_spreads", "recipe", "example_hook", "caution")
+
+
+def _section(body: str, tag: str, keep: bool) -> str:
+    if keep:
+        return body.replace(f"<!-- {tag} -->", "").replace(f"<!-- /{tag} -->", "")
+    return body.split(f"<!-- {tag} -->", 1)[0] + body.split(f"<!-- /{tag} -->", 1)[-1]
+
+
 def _prompt(shop: dict, topic: str, festival: Optional[str], n: int, seconds: int,
-            character: Optional[dict] = None, cast: Optional[list] = None, fmt: str = "story") -> str:
+            character: Optional[dict] = None, cast: Optional[list] = None, fmt: str = "story",
+            trend: Optional[dict] = None, moment: Optional[dict] = None) -> str:
     base = (REPO_ROOT / "prompts" / "story_mediator.md").read_text(encoding="utf-8")
     body = base.split("## Prompt", 1)[-1].split("## Output", 1)[0]
-    if fmt != "game":   # the game section is only for game-format reels
-        body = body.split("<!-- game -->", 1)[0] + body.split("<!-- /game -->", 1)[-1]
+    body = _section(body, "game", fmt == "game")         # game cards only for game-format reels
+    body = _section(body, "trend", bool(trend or moment))
+    body = (body.replace("{{trend}}", json.dumps({k: trend.get(k) for k in TREND_KEYS}, ensure_ascii=False)
+                         if trend else "none")
+                .replace("{{moment}}", json.dumps({k: moment.get(k) for k in TREND_KEYS}, ensure_ascii=False)
+                         if moment else "none"))
     brand, others = _people(character, cast)
     return (body.replace("{{shop}}", json.dumps({k: shop.get(k) for k in ("name", "category", "area", "memory",
                                                                           "language")}, ensure_ascii=False))
@@ -181,12 +196,17 @@ def _usable(data) -> bool:
     return isinstance(data, dict) and len(data.get("shots") or []) >= 3
 
 
-def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None, n_shots: int = 5,
-               seconds: int = 16, product_photo: Optional[bytes] = None, character: Optional[dict] = None,
-               cast: Optional[list] = None, fmt: str = "story", critic: bool = True):
+def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None, n_shots: int = 7,
+               seconds: int = 17, product_photo: Optional[bytes] = None, character: Optional[dict] = None,
+               cast: Optional[list] = None, fmt: str = "story", critic: bool = True,
+               trend: Optional[dict] = None, moment: Optional[dict] = None):
     """(story dict, [ProviderResult]). The product photo, if given, lets Gemini see what it is writing about.
-    fmt="game": everyday shop life as a video game (render/game.py). critic: one creative-director pass."""
-    prompt = _prompt(shop, topic, festival, n_shots, seconds, character, cast, fmt)
+    trend: a current trend from render/trends.py whose recipe the reel follows; moment: a festival, season or
+    event (also from trends.py) the reel is set in. fmt="game": game cards (render/game.py). critic: one
+    creative-director pass."""
+    if trend and "game" in json.dumps(trend.get("recipe") or {}).lower():
+        fmt = "game"
+    prompt = _prompt(shop, topic, festival, n_shots, seconds, character, cast, fmt, trend, moment)
     images = [product_photo] if product_photo else None
     r = providers.text.generate_json("story_mediator", prompt, STORY_SCHEMA, images=images)
     ok = _usable(r.data)
@@ -208,6 +228,11 @@ def plan_story(providers, shop: dict, topic: str, festival: Optional[str] = None
                 story, review["rewritten"] = copy.deepcopy(r2.data), True
         story["review"] = review
     story.setdefault("format", fmt)
+    if trend:
+        story.setdefault("trend", trend.get("name"))
+        story["trend_id"], story["trend_sound"] = trend.get("id"), (trend.get("recipe") or {}).get("sound")
+    if moment:
+        story["moment"] = moment.get("name")
     return story, results
 
 
@@ -235,7 +260,7 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
     scenes = []
     k = 0
     talking = 0   # at most MAX_TALKING lip-synced shots, the cta always allowed (each needs paid video)
-    for i, shot in enumerate(story["shots"][:6]):
+    for i, shot in enumerate(story["shots"][:8]):
         product = bool(shot.get("product")) and product_asset_ids
         src = {"ai_prompt": shot["first_frame"].rstrip(". ") + INDIA,
                "ai_motion": f"{shot.get('camera', '').strip()}; {shot.get('action', '').strip()}".strip("; ")}
@@ -265,7 +290,7 @@ def story_to_spec(story: dict, shop_id: str, product_asset_ids: list[str], reel_
             g.pop("intro")
         scenes.append({
             "id": f"s{i + 1}", "type": "ai_shot",
-            "duration_s": max(2.5, min(6.0, float(shot.get("seconds") or 3.5))),
+            "duration_s": max(1.5, min(6.0, float(shot.get("seconds") or 2.5))),
             "transition": "cut" if i == 0 or shot.get("angle_of_previous") else
                           (shot.get("transition_in") or ROLE_TRANSITION.get(shot.get("role"), "whip_left")),
             # every shot uses the poster layers (kicker | headline | ribbon); the shop's tab only on the first and last

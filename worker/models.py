@@ -33,6 +33,9 @@ class SceneSource(BaseModel):
     with_character: bool = False      # the shop's character (spec.character) appears in this shot
     cast_ids: list[str] = Field(default_factory=list)   # other cast members in the frame (spec.cast ids)
     in_shop: bool = False             # the shot is inside the shop: its real interior photo is a reference
+    # Close-up cuts inside the shot (free): boxes [ymin, xmin, ymax, xmax] (0..1) of the still's best details,
+    # found by the still check (render/qa.py). The shot cuts wide -> detail -> detail; [] = no cuts.
+    ai_cuts: list[list[float]] = Field(default_factory=list)
     lip_sync: bool = False            # the character speaks this shot's voice line on screen (render/lipsync.py)
     angle_of: Optional[str] = None    # id of the earlier scene this shot re-frames: same moment, another camera angle
     angle: Optional[str] = None       # the new angle, e.g. "close-up on her hands", "low angle", "over the shoulder"
