@@ -95,17 +95,17 @@ def game_ass(game: dict, width: int, height: int, duration: float, talking: bool
             yy = y + k * small * 1.55
             box = small * 0.9
             ev.append(f"Dialogue: 2,{ts(t0 + 0.1 * k)},{ts(t1)},Draw,,0,0,0,,{{\\pos({x:.0f},{yy + small * 0.15:.0f})"
-                      f"\\1a&HFF&\\3c{ass_color('FFFFFF')}\\bord{W * 0.004:.1f}\\shad0\\fad(120,0)\\p1}}"
+                      f"\\1a&HFF&\\3c{ass_color('FFFFFF')}\\bord{W * 0.004:.1f}\\shad0\\fad(120,150)\\p1}}"
                       f"m 0 0 l {box:.0f} 0 l {box:.0f} {box:.0f} l 0 {box:.0f}{{\\p0}}")
             if ticked:
                 t = t0 + 0.35 + 0.18 * k
                 ev.append(f"Dialogue: 3,{ts(t)},{ts(t1)},Draw,,0,0,0,,{{\\pos({x:.0f},{yy + small * 0.15:.0f})"
-                          f"\\1c{ass_color(GREEN)}\\bord0\\shad0\\fscx40\\fscy40\\t(0,120,\\fscx100\\fscy100)\\p1}}"
+                          f"\\1c{ass_color(GREEN)}\\bord0\\shad0\\fscx40\\fscy40\\t(0,120,\\fscx100\\fscy100)\\fad(0,150)\\p1}}"
                           f"m {box * 0.12:.0f} {box * 0.5:.0f} l {box * 0.4:.0f} {box * 0.82:.0f} l {box * 1.05:.0f} "
                           f"{box * 0.05:.0f} l {box * 1.15:.0f} {box * 0.2:.0f} l {box * 0.42:.0f} {box * 1.05:.0f} "
                           f"l 0 {box * 0.62:.0f}{{\\p0}}")
             ev.append(f"Dialogue: 2,{ts(t0 + 0.1 * k)},{ts(t1)},Small,,0,0,0,,{{\\pos({x + box * 1.6:.0f},{yy:.0f})"
-                      f"\\fad(120,0)}}{_escape(item)}")
+                      f"\\fad(120,150)}}{_escape(item)}")
 
     def card(label, title, items, t0, t1, ticked, label_colour=GOLD):
         x, y, w = W * 0.07, H * (0.60 if talking else 0.11), W * 0.86   # talking shots: keep the face clear
