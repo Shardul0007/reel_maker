@@ -20,8 +20,15 @@ from reelkit.engine.timeline import Timeline
 
 ROOT = Path(__file__).resolve().parents[1]
 STORY = ROOT / "stories" / "blouse_story.json"
+SHOWCASE = ROOT / "stories" / "m3_showcase.json"
 GOLDEN = ROOT / "tests" / "golden"
 GOLDEN_TIMES = (1.2, 4.0, 6.6, 9.0, 11.8)     # hook, zari detail, product + Hindi, payoff, end card
+
+
+@pytest.fixture(scope="module")
+def showcase():
+    story, base = load(SHOWCASE)
+    return Timeline(story, base, PREVIEW, upscale="off")
 
 
 @pytest.fixture(scope="module")
@@ -44,7 +51,7 @@ def test_timeline_length_matches_the_story(timeline):
     assert timeline.frame_count == 366
 
 
-def test_no_jumps_at_any_cut(timeline):
+def _no_jumps(timeline):
     """Entering and leaving a transition is seamless, and inside it no single frame pops.
 
     Frames are taken on the render's own grid (frame n at n / fps), and change per frame is the mean absolute
@@ -60,7 +67,8 @@ def test_no_jumps_at_any_cut(timeline):
     def change(n):
         return float(np.abs(frame(n + 1) - frame(n)).mean())
 
-    calm = max(change(int(t * fps)) for t in (1.0, 7.0, 9.4))
+    mids = [(a + b) / 2 for a, b in zip(timeline.starts[:-1], timeline.starts[1:])]
+    calm = max(change(int(m * fps)) for m in mids)          # ordinary motion, mid-scene
     for i, start in enumerate(timeline.starts[1:-1], start=1):
         d = timeline.d_in[i]
         n0, n1 = int(np.floor((start - d / 2) * fps)), int(np.ceil((start + d / 2) * fps))
@@ -70,6 +78,16 @@ def test_no_jumps_at_any_cut(timeline):
         for k in range(1, len(steps) - 1):
             around = max(steps[k - 1], steps[k + 1])
             assert steps[k] < around * 2.5 + 0.02, ("pop", round(start, 2), k, [round(x, 3) for x in steps])
+
+
+def test_no_jumps_at_any_cut(timeline):
+    _no_jumps(timeline)
+
+
+def test_no_jumps_with_every_milestone_3_transition(showcase):
+    names = {s.transition_in.name for s in showcase.story.scenes[1:]}
+    assert {"whip_pan", "zoom_blur", "luma_wipe", "dip_to_color"} <= names
+    _no_jumps(showcase)
 
 
 def test_frames_stay_in_range(timeline):

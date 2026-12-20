@@ -57,6 +57,7 @@ class Item:
     caption: Optional[st.Caption] = None      # ... or a text block
     center: tuple[float, float] = (0.5, 0.5)  # px, for sprites
     delay: float = 0.0
+    logo: bool = False                        # logo: revealed by a growing circle, then one shine sweep
 
 
 class EndCard:
@@ -96,7 +97,7 @@ class EndCard:
             k = min(0.34 * W / logo_img.shape[1], 0.16 * H / logo_img.shape[0]) * s
             lg = cv2.resize(logo_img, (max(1, int(logo_img.shape[1] * k)), max(1, int(logo_img.shape[0] * k))),
                             interpolation=cv2.INTER_AREA)
-            items.append(Item(sprite=lg, center=(0.5 * W, y * H + lg.shape[0] / 2), delay=delay))
+            items.append(Item(sprite=lg, center=(0.5 * W, y * H + lg.shape[0] / 2), delay=delay, logo=True))
             y += lg.shape[0] / H + 0.04 * s
             delay += 0.25
 
@@ -128,10 +129,33 @@ class EndCard:
                                              st.Animation(style="fade", start=0.0, out=0)), delay=0.0))
         return items, y + label.height / H
 
+    @staticmethod
+    def _logo_at(sprite: np.ndarray, local: float) -> np.ndarray:
+        """The logo opened by a circle from its centre (first 0.5 s), then crossed by one diagonal shine."""
+        h, w = sprite.shape[:2]
+        ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+        out = sprite
+        open_ = ease("out_cubic", local / 0.5)
+        if open_ < 1:
+            r = open_ * np.hypot(w, h) / 2
+            d = np.hypot(xs - w / 2, ys - h / 2)
+            out = out * np.clip((r - d) / 3 + 0.5, 0, 1)[..., None]
+        s = (local - 0.55) / 0.45
+        if 0 < s < 1:
+            band = (xs + ys * 0.5) / (w + h * 0.5)
+            g = np.exp(-((band - (s * 1.4 - 0.2)) / 0.06) ** 2) * 0.55
+            out = out.copy()
+            out[..., :3] += (g * out[..., 3])[..., None] * (1 - out[..., :3])
+        return out
+
     def draw(self, frame: np.ndarray, t: float, duration: float) -> None:
         for it in self.items:
             if it.caption is not None:
                 it.caption.draw(frame, t, duration + 1.0)
+            elif it.logo:
+                local = t - it.delay
+                if local > 0:
+                    compose.place(frame, self._logo_at(it.sprite, local), it.center[0], it.center[1])
             else:
                 local = (t - it.delay) / 0.45
                 if local <= 0:

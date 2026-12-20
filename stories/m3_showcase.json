@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "template": "showcase",
+  "shop": {
+    "name": "Gupta Boutique",
+    "name_local": "गुप्ता बुटीक",
+    "area": "Paschim Vihar, Delhi",
+    "whatsapp": "+91 90000 00000",
+    "logo": "../samples/logo_test.png",
+    "brand_color": "#7A1F2B"
+  },
+  "facts": {"prices": ["Zari blouse ₹2,499"], "offers": ["Diwali: 15% off on blouses"]},
+  "hook": "Didi, Diwali pe kya pehnu?",
+  "scenes": [
+    {
+      "id": "chat",
+      "kind": "brand",
+      "duration": 3.6,
+      "chat": {"messages": [
+        {"text": "Didi, Diwali pe kya pehnu?", "side": "in"},
+        {"text": "Plain blouse hai bas...", "side": "in"},
+        {"text": "Gupta Boutique chal, zari wala banwa lete hain", "side": "out"}
+      ], "start": 0.2, "gap": 0.35}
+    },
+    {
+      "id": "detail",
+      "image": "../samples/blouse_detail_zari.png",
+      "duration": 2.6,
+      "camera": {"move": "push_in", "amount": 0.14, "focus": [0.5, 0.45], "rotate": 1.5},
+      "effects": [{"name": "gobo", "params": {"strength": 0.3}}, {"name": "glints", "params": {"count": 4}}],
+      "captions": [{"text": "हर दुल्हन का सपना", "font": "Rozha One", "animation": "typewriter", "position": "lower", "size": 0.062}],
+      "transition_in": {"name": "whip_pan", "duration": 0.36}
+    },
+    {
+      "id": "offer",
+      "image": "../samples/shop_counter_diwali.jpg",
+      "background": "blur",
+      "duration": 3.0,
+      "camera": {"move": "push_in", "amount": 0.06},
+      "product": {"image": "../samples/blouse_mannequin.png", "center": [0.42, 0.56], "height": 0.54},
+      "effects": [{"name": "bokeh"}, {"name": "light_leak", "params": {"side": "right"}}],
+      "captions": [{"text": "Sirf Diwali tak, 15% off", "animation": "slide_up", "accents": ["15% off"], "position": "top"}],
+      "badges": [{"kind": "price", "text": "₹2,499", "position": [0.74, 0.62], "start": 0.6}],
+      "transition_in": {"name": "zoom_blur", "duration": 0.4}
+    },
+    {
+      "id": "payoff",
+      "image": "../samples/character_wearing_blouse.png",
+      "duration": 2.6,
+      "grade": "festive",
+      "camera": {"move": "pull_out", "amount": 0.1, "focus": [0.5, 0.35], "parallax": 0.02, "handheld": 0.4},
+      "captions": [{"text": "Star of the party", "position": "lower", "accents": ["Star"]}],
+      "transition_in": {"name": "luma_wipe", "duration": 0.5}
+    },
+    {
+      "id": "end",
+      "kind": "end_card",
+      "duration": 2.8,
+      "camera": {"move": "push_in", "amount": 0.05},
+      "effects": [{"name": "gold_dust", "params": {"count": 30}}],
+      "title": "Aaj hi aaiye",
+      "transition_in": {"name": "dip_to_color", "duration": 0.5}
+    }
+  ],
+  "post_caption": "Diwali ke liye zari blouse, sirf ₹2,499. 15% off on blouses till Diwali."
+}

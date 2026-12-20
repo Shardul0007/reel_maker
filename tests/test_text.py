@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 import skia
 
+from reelkit.engine import compose
 from reelkit.engine.format import FINAL, PREVIEW, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP
 from reelkit.text import fonts
 from reelkit.text import skia_text as st
@@ -103,3 +104,49 @@ def test_word_pop_brings_words_in_one_by_one():
         st.draw(f, block, origin, t, anim, scene_end=3.0)
         seen.append(sum(f[:, int(origin[0] + w.x - 3):int(origin[0] + w.x + 3)].max() > 0.5 for w in block.words))
     assert seen == sorted(seen) and seen[0] < seen[-1] == 3
+
+
+# milestone 3: typewriter and slide-up
+
+from reelkit.text.graphemes import clusters
+
+
+def test_clusters_keep_hindi_syllables_whole():
+    assert clusters("दुल्हन") == ["दु", "ल्ह", "न"]
+    assert clusters("क्षमा") == ["क्ष", "मा"]
+    assert clusters("सपना") == ["स", "प", "ना"]
+    assert clusters("Diwali!") == list("Diwali!")
+    assert "".join(clusters("हर दुल्हन का सपना")) == "हर दुल्हन का सपना"
+
+
+def _ink_columns(f):
+    return int((f.max(axis=2) > 0.5).any(axis=0).sum())
+
+
+@pytest.mark.parametrize("text", ["Diwali sale shuru", "हर दुल्हन का सपना"])
+def test_typewriter_reveals_text_left_to_right_and_ends_complete(text):
+    block = st.layout(text, st.TextStyle(shadow=0, family="Rozha One"), PREVIEW)
+    origin = st.anchor(block, PREVIEW, "center")
+    anim = st.Animation(style="typewriter", start=0.0, rate=10)
+    widths = []
+    for t in (0.05, 0.4, 0.8, 1.2, 4.0):
+        f = np.zeros((PREVIEW.height, PREVIEW.width, 3), np.float32)
+        st.draw(f, block, origin, t, anim, scene_end=6.0)
+        widths.append(_ink_columns(f))
+    assert widths[:4] == sorted(widths[:4]) and widths[0] < widths[3]      # grows while typing (cursor included)
+    full = np.zeros((PREVIEW.height, PREVIEW.width, 3), np.float32)
+    st.draw(full, block, origin, 4.0, st.Animation(style="fade", start=0.0), scene_end=6.0)
+    assert abs(widths[-1] - _ink_columns(full)) <= 2          # the cursor is gone and every letter is there
+
+
+def test_slide_up_draws_a_bar_behind_accent_words():
+    block = st.layout("Sirf aaj ka offer", st.TextStyle(shadow=0), PREVIEW, accents=["offer"], accent_mode="bar")
+    origin = st.anchor(block, PREVIEW, "center")
+    f = np.zeros((PREVIEW.height, PREVIEW.width, 3), np.float32)
+    st.draw(f, block, origin, 3.0, st.Animation(style="slide_up", start=0.0), scene_end=6.0)
+    word = [w for w in block.words if w.accent][0]
+    x, y = int(origin[0] + word.x), int(origin[1] + word.y)
+    yellow = np.array(compose.hex_rgb(block.style.accent_color))
+    patch = f[y - 4:y + 4, x - int(word.adv / 2) + 2:x + int(word.adv / 2) - 2].reshape(-1, 3)
+    assert (np.abs(patch - yellow).sum(axis=1) < 0.1).mean() > 0.3       # the bar is behind the word
+    assert (patch.sum(axis=1) < 0.5).mean() > 0.05                       # and the word is dark on it

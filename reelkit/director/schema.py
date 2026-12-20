@@ -7,6 +7,7 @@ Paths (images, logo, music) are relative to the story file's folder.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Literal, Optional, Union
 
@@ -71,7 +72,7 @@ class EffectUse(Strict):
 
 class CaptionSpec(Strict):
     text: str = Field(min_length=1, max_length=140)
-    animation: Literal["word_pop", "fade"] = "word_pop"
+    animation: Literal["word_pop", "fade", "typewriter", "slide_up"] = "word_pop"
     position: Union[Literal["top", "upper", "center", "lower"], Point] = "lower"
     accents: list[str] = Field(default_factory=list)
     size: float = Field(0.055, ge=0.02, le=0.10)
@@ -110,6 +111,35 @@ class ProductSpec(Strict):
     _center = field_validator("center")(lambda cls, v: _in_unit(v))
 
 
+class ChatMessage(Strict):
+    text: str = Field(min_length=1, max_length=120)
+    side: Literal["in", "out"] = "in"
+
+    @model_validator(mode="after")
+    def _drawable(self):
+        missing = fonts.missing_glyphs(self.text, "Baloo 2")
+        if missing:
+            raise ValueError(f"cannot draw {missing} in chat message {self.text!r}")
+        return self
+
+
+class ChatSpec(Strict):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=6)
+    start: float = Field(0.2, ge=0.0)
+    gap: float = Field(0.7, ge=0.2, le=2.0, description="pause after each message")
+
+
+class BadgeSpec(Strict):
+    kind: Literal["price", "offer"]
+    text: str = Field(min_length=1, max_length=24)
+    position: Point = (0.72, 0.30)
+    start: float = Field(0.4, ge=0.0)
+    angle: float = Field(-8.0, ge=-20.0, le=20.0)
+    color: Optional[str] = None
+
+    _pos = field_validator("position")(lambda cls, v: _in_unit(v))
+
+
 class TransitionSpec(Strict):
     name: Literal[tuple(TRANSITIONS)] = "zoom_crossfade_flash"  # type: ignore[valid-type]
     duration: float = Field(0.4, ge=0.0, le=1.0)
@@ -117,7 +147,7 @@ class TransitionSpec(Strict):
 
 class SceneSpec(Strict):
     id: Optional[str] = None
-    kind: Literal["image", "end_card"] = "image"
+    kind: Literal["image", "brand", "end_card"] = "image"
     image: Optional[str] = None
     background: Literal["sharp", "blur"] = "sharp"
     duration: float = Field(ge=0.8, le=6.0)
@@ -125,6 +155,8 @@ class SceneSpec(Strict):
     effects: list[EffectUse] = Field(default_factory=list)
     captions: list[CaptionSpec] = Field(default_factory=list)
     product: Optional[ProductSpec] = None
+    chat: Optional[ChatSpec] = None
+    badges: list[BadgeSpec] = Field(default_factory=list, max_length=2)
     transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
     grade: str = "warm_luxury"
     title: Optional[str] = Field(None, max_length=60, description="end card: a short line above the shop name")
@@ -153,10 +185,29 @@ class ShopSpec(Strict):
     brand_color: str = "#7A1F2B"
 
 
+AMOUNT = re.compile(r"(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:%|percent|/-|rupees?|off)",
+                    re.IGNORECASE)
+
+
+def amounts(text: str) -> set[str]:
+    """Prices and percentages written in text, as bare numbers: "₹1,499" and "Rs 1499" both give "1499"."""
+    return {(a or b).replace(",", "").rstrip(".") for a, b in AMOUNT.findall(text or "")}
+
+
+class OwnerFacts(Strict):
+    """What only the owner can say (golden rule 3). Any price or discount in the reel must be written here."""
+    prices: list[str] = Field(default_factory=list)
+    offers: list[str] = Field(default_factory=list)
+
+    def allowed(self) -> set[str]:
+        return set().union(*(amounts(x) for x in self.prices + self.offers)) if self.prices or self.offers else set()
+
+
 class Story(Strict):
     version: Literal[1] = 1
     template: Optional[str] = None
     shop: ShopSpec
+    facts: OwnerFacts = Field(default_factory=OwnerFacts)
     hook: str = Field(min_length=1, max_length=90)
     scenes: list[SceneSpec] = Field(min_length=2, max_length=10)
     post_caption: str = Field("", max_length=2200)
@@ -174,6 +225,24 @@ class Story(Strict):
             d = cur.transition_in.duration
             if d > min(prev.duration, cur.duration):
                 raise ValueError(f"a {d}s transition is longer than the scene next to it")
+        return self
+
+    @model_validator(mode="after")
+    def _owner_amounts_only(self):
+        allowed = self.facts.allowed()
+        texts = [("hook", self.hook), ("post caption", self.post_caption)]
+        for i, s in enumerate(self.scenes):
+            texts += [(f"scene {i + 1} caption", c.text) for c in s.captions]
+            texts += [(f"scene {i + 1} badge", b.text) for b in s.badges]
+            if s.chat:
+                texts += [(f"scene {i + 1} chat", m.text) for m in s.chat.messages]
+            if s.title:
+                texts.append((f"scene {i + 1} title", s.title))
+        for where, text in texts:
+            extra = amounts(text) - allowed
+            if extra:
+                raise ValueError(f"{where} has {sorted(extra)} that the owner did not give (prices and offers come "
+                                 f"only from the owner): {text!r}")
         return self
 
     @property

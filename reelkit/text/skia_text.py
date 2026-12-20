@@ -4,8 +4,9 @@ shadow; reelkit breaks lines itself and animates the word sprites per frame.
 Breaking lines at spaces is safe for Hindi: conjuncts and matras never cross a space, so shaping word by word gives
 the same glyphs as shaping the whole line.
 
-Text effects in this module: word_pop (words pop in one by one, accent colour on key words) and fade. Typewriter,
-chat hook, slide-up with highlight bar and badges come in milestone 3.
+Animations: word_pop (words pop in one by one, accent colour on key words), fade, typewriter (one grapheme cluster
+at a time with a blinking cursor, so Hindi syllables appear whole) and slide_up (lines rise into place and accent words
+get a highlight bar that wipes in behind them). The chat hook and badges are in effects/chat.py and effects/badges.py.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from ..engine import compose
 from ..engine.easing import ease
 from ..engine.format import SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, Format
 from . import fonts
+from .graphemes import clusters
 
 # Named caption positions: y of the block's centre, as a share of frame height. All inside the safe zone.
 POSITIONS = {"top": 0.20, "upper": 0.32, "center": 0.48, "lower": 0.66}
@@ -48,6 +50,8 @@ class Word:
     y: float
     accent: bool
     line: int
+    adv: float = 0.0          # advance width (px)
+    prefixes: dict = field(default_factory=dict)   # typewriter: clusters shown -> sprite
 
 
 @dataclass
@@ -57,6 +61,9 @@ class Block:
     height: float
     lines: int = 1
     style: Optional[TextStyle] = None
+    size_px: float = 0.0
+    line_h: float = 0.0
+    accent_mode: str = "color"
 
 
 def _paint(color: str, stroke_px: float = 0.0) -> skia.Paint:
@@ -90,10 +97,20 @@ def _surface(w: int, h: int) -> skia.Surface:
     return skia.Surface.MakeRaster(info)
 
 
-def word_sprite(text: str, style: TextStyle, size_px: float, accent: bool = False) -> tuple[np.ndarray, float, float]:
+BAR_PAD = 0.18            # highlight bar padding each side of the word, share of font size
+BAR_TEXT = "#1A1A1A"      # accent words on a highlight bar are dark, so they read on the bright bar
+
+
+def word_sprite(text: str, style: TextStyle, size_px: float, accent: bool = False,
+                accent_mode: str = "color") -> tuple[np.ndarray, float, float]:
     """(sprite, advance width, line height) for one word: stroke under fill, blurred shadow under both."""
     stroke_px = style.stroke * size_px
-    fill = _paragraph(text, style.family, size_px, _paint(style.accent_color if accent else style.color))
+    if accent and accent_mode == "bar":
+        style = TextStyle(style.family, style.size, BAR_TEXT, style.accent_color, 0.0, style.stroke_color, 0.0,
+                          style.shadow_blur, style.shadow_offset, style.line_spacing)
+        stroke_px = 0.0
+    colour = style.accent_color if accent and accent_mode == "color" else style.color
+    fill = _paragraph(text, style.family, size_px, _paint(colour))
     adv, line_h = fill.MaxIntrinsicWidth, fill.Height
     blur = style.shadow_blur * size_px if style.shadow > 0 else 0.0
     off = (style.shadow_offset[0] * size_px, style.shadow_offset[1] * size_px) if style.shadow > 0 else (0.0, 0.0)
@@ -127,9 +144,10 @@ def _clean(word: str) -> str:
 
 
 def layout(text: str, style: TextStyle, fmt: Format, accents: Sequence[str] = (),
-           max_width: float = SAFE_RIGHT - SAFE_LEFT) -> Block:
+           max_width: float = SAFE_RIGHT - SAFE_LEFT, accent_mode: str = "color", align: str = "center") -> Block:
     """Words placed in lines no wider than max_width (share of frame width), centred. Accents are matched
-    case-insensitively, ignoring punctuation; a phrase in accents marks each of its words."""
+    case-insensitively, ignoring punctuation; a phrase in accents marks each of its words. accent_mode "color" paints
+    accent words in the accent colour; "bar" paints them dark, for a highlight bar behind them (slide_up)."""
     size_px = style.size * fmt.height
     want = {_clean(w) for a in accents for w in a.split()}
     max_px = max_width * fmt.width
@@ -141,26 +159,27 @@ def layout(text: str, style: TextStyle, fmt: Format, accents: Sequence[str] = ()
         current, width = [], 0.0
         for raw in para.split():
             accent = _clean(raw) in want
-            sprite, adv, lh = word_sprite(raw, style, size_px, accent)
+            sprite, adv, lh = word_sprite(raw, style, size_px, accent, accent_mode)
             line_h = max(line_h, lh)
-            add = adv if not current else space + adv
+            room = 2 * BAR_PAD * size_px if accent and accent_mode == "bar" else 0.0   # the bar needs its own space
+            add = adv + room if not current else space + adv + room
             if current and width + add > max_px:
                 lines.append(current)
-                current, width, add = [], 0.0, adv
-            current.append((raw, sprite, adv, accent))
+                current, width, add = [], 0.0, adv + room
+            current.append((raw, sprite, adv, accent, room))
             width += add
         if current:
             lines.append(current)
     step = line_h * style.line_spacing
     words, block_w = [], 0.0
-    widths = [sum(a for _, _, a, _ in ln) + space * (len(ln) - 1) for ln in lines]
+    widths = [sum(a + r for _, _, a, _, r in ln) + space * (len(ln) - 1) for ln in lines]
     block_w = max(widths, default=0.0)
     for li, (ln, lw) in enumerate(zip(lines, widths)):
-        x = (block_w - lw) / 2
-        for raw, sprite, adv, accent in ln:
-            words.append(Word(raw, sprite, x + adv / 2, li * step + line_h / 2, accent, li))
-            x += adv + space
-    return Block(words, block_w, step * (len(lines) - 1) + line_h, len(lines), style)
+        x = (block_w - lw) / 2 if align == "center" else 0.0
+        for raw, sprite, adv, accent, room in ln:
+            words.append(Word(raw, sprite, x + (adv + room) / 2, li * step + line_h / 2, accent, li, adv))
+            x += adv + room + space
+    return Block(words, block_w, step * (len(lines) - 1) + line_h, len(lines), style, size_px, line_h, accent_mode)
 
 
 def anchor(block: Block, fmt: Format, position) -> tuple[float, float]:
@@ -174,14 +193,106 @@ def anchor(block: Block, fmt: Format, position) -> tuple[float, float]:
     return x, y
 
 
+ANIMATIONS = ("word_pop", "fade", "typewriter", "slide_up")
+
+
 @dataclass
 class Animation:
-    style: str = "word_pop"        # "word_pop" | "fade"
+    style: str = "word_pop"        # one of ANIMATIONS
     start: float = 0.2             # seconds into the scene
     end: Optional[float] = None    # when it leaves; None = stays to the end of the scene
     stagger: float = 0.09          # word_pop: delay between words
     pop: float = 0.38              # word_pop: how long one word takes to land
     out: float = 0.25              # fade-out time at the end
+    rate: float = 16.0             # typewriter: clusters per second
+    line_gap: float = 0.14         # slide_up: delay between lines
+
+
+def _prefix_sprite(block: Block, w: Word, n: int) -> np.ndarray:
+    """The word's first n clusters, rendered like the word (cached on the word)."""
+    if n not in w.prefixes:
+        text = "".join(clusters(w.text)[:n])
+        w.prefixes[n] = word_sprite(text, block.style, block.size_px, w.accent, block.accent_mode)[0]
+    return w.prefixes[n]
+
+
+def _bar_runs(block: Block) -> list[tuple[Word, float, float]]:
+    """(first word, left px, right px) for each run of accent words next to each other on one line."""
+    runs, cur = [], None
+    for w in block.words:
+        if w.accent and cur is not None and cur[0].line == w.line and cur[3] is prev:
+            cur[2] = w.x + w.adv / 2
+            cur[3] = w
+        elif w.accent:
+            cur = [w, w.x - w.adv / 2, w.x + w.adv / 2, w]
+            runs.append(cur)
+        prev = w
+    return [(r[0], r[1], r[2]) for r in runs]
+
+
+def _bar_sprite(block: Block, w: Word, span: float) -> np.ndarray:
+    """A rounded bar in the accent colour, span px wide plus padding, as premultiplied RGBA."""
+    key = -1
+    if key not in w.prefixes:
+        pad_x, h = BAR_PAD * block.size_px, 0.95 * block.size_px
+        width = int(np.ceil(span + 2 * pad_x))
+        surf = _surface(width, int(np.ceil(h)))
+        c = surf.getCanvas()
+        c.clear(skia.ColorTRANSPARENT)
+        c.drawRRect(skia.RRect.MakeRectXY(skia.Rect.MakeWH(width, h), h * 0.18, h * 0.18),
+                    _paint(block.style.accent_color))
+        w.prefixes[key] = compose.to_float(surf.makeImageSnapshot().toarray())
+    return w.prefixes[key]
+
+
+def _typewriter(frame, block, ox, oy, t, anim, leave):
+    """Clusters appear at anim.rate per second (a space is one keystroke); a cursor follows the last one, and
+    blinks for 1.2 s once the text is complete, then goes."""
+    typed = (t - anim.start) * anim.rate
+    total = sum(len(clusters(w.text)) + 1 for w in block.words) - 1
+    left, cursor = typed, None
+    for w in block.words:
+        n = len(clusters(w.text))
+        k = int(min(max(left, 0.0), n))
+        pad = (w.sprite.shape[1] - w.adv) / 2
+        x_left = ox + w.x - w.sprite.shape[1] / 2                # a prefix shares the word's left padding
+        if k == 0:
+            cursor = cursor or (x_left + pad, oy + w.y)
+            break
+        sprite = w.sprite if k == n else _prefix_sprite(block, w, k)
+        compose.place(frame, sprite, x_left + sprite.shape[1] / 2, oy + w.y, opacity=leave)
+        cursor = (x_left + sprite.shape[1] - pad + 0.06 * block.size_px, oy + w.y)
+        if k < n:
+            break
+        left -= n + 1
+    after = (typed - total) / anim.rate                            # seconds since the last keystroke
+    if cursor and (after < 0 or (after < 1.2 and int(after * 2.5) % 2 == 0)):
+        h = int(block.size_px * 0.8)
+        bar = np.zeros((h, max(2, int(block.size_px * 0.07)), 4), np.float32)
+        bar[...] = (*compose.hex_rgb(block.style.color), 1.0)
+        compose.place(frame, bar, cursor[0], cursor[1], opacity=leave)
+
+
+def _slide_up(frame, block, ox, oy, t, anim, leave):
+    def motion(line):
+        local = (t - anim.start - line * anim.line_gap) / 0.42
+        return local, (1 - ease("out_cubic", local)) * block.line_h * 0.7, ease("out_quad", local * 1.6) * leave
+    if block.accent_mode == "bar":
+        for first, left, right in _bar_runs(block):          # bars first, so every word sits on top of them
+            local, dy, alpha = motion(first.line)
+            grow = ease("out_cubic", (local - 0.45) / 0.7)
+            if local <= 0 or grow <= 0:
+                continue
+            bar = _bar_sprite(block, first, right - left)
+            cut = bar[:, :max(1, int(round(bar.shape[1] * grow)))]
+            x_left = ox + (left + right) / 2 - bar.shape[1] / 2
+            compose.place(frame, cut, x_left + cut.shape[1] / 2, oy + first.y + dy + block.size_px * 0.02,
+                          opacity=alpha)
+    for w in block.words:
+        local, dy, alpha = motion(w.line)
+        if local <= 0:
+            continue
+        compose.place(frame, w.sprite, ox + w.x, oy + w.y + dy, opacity=alpha)
 
 
 def draw(frame: np.ndarray, block: Block, origin: tuple[float, float], t: float, anim: Animation,
@@ -192,6 +303,10 @@ def draw(frame: np.ndarray, block: Block, origin: tuple[float, float], t: float,
         return
     leave = 1.0 - ease("in_quad", (t - (end - anim.out)) / anim.out) if anim.out > 0 and t > end - anim.out else 1.0
     ox, oy = origin
+    if anim.style == "typewriter":
+        return _typewriter(frame, block, ox, oy, t, anim, leave)
+    if anim.style == "slide_up":
+        return _slide_up(frame, block, ox, oy, t, anim, leave)
     for i, w in enumerate(block.words):
         if anim.style == "word_pop":
             local = (t - anim.start - i * anim.stagger) / anim.pop

@@ -16,6 +16,8 @@ import numpy as np
 
 from ..director.schema import SceneSpec, Story
 from ..effects import light, registry
+from ..effects import badges as badgefx
+from ..effects.chat import ChatThread, Message
 from ..effects.endcard import EndCard
 from ..effects.product import ProductLayer
 from ..effects.transitions import TRANSITIONS
@@ -40,7 +42,7 @@ class PreparedScene:
         self.move = camera.Move(c.move, c.amount, tuple(c.focus), c.ease, rotate=c.rotate, handheld=c.handheld,
                                 margin=2 * c.parallax if depth_on else 0.0, seed=index,
                                 duration=spec.duration + 0.4)
-        image = spec.image or fallback_image
+        image = spec.image or (fallback_image if spec.kind == "end_card" else None)
         self.src = None
         self.depthcam = None
         if image:
@@ -65,6 +67,7 @@ class PreparedScene:
                                                                           ease=c.ease))
         self.image_f = compose.to_float(self.src) if self.src is not None else None
         self.bg = np.array(compose.hex_rgb(story.shop.brand_color), np.float32)
+        self.brand_bg = brand_background(self.bg, W, H) if self.src is None else None
         self.product = None
         if spec.product:
             cut = cutout.cutout(source.load_rgb(base / spec.product.image), cache_dir / "cutouts")
@@ -78,9 +81,20 @@ class PreparedScene:
         for c in spec.captions:
             style = st.TextStyle(family=c.font, size=c.size, color=c.color, accent_color=c.accent_color,
                                  stroke=c.stroke)
-            block = st.layout(c.text, style, fmt, accents=c.accents)
+            block = st.layout(c.text, style, fmt, accents=c.accents,
+                              accent_mode="bar" if c.animation == "slide_up" else "color")
             self.captions.append(st.Caption(block, st.anchor(block, fmt, c.position),
                                             st.Animation(style=c.animation, start=c.start, end=c.end)))
+        self.chat = None
+        if spec.chat:
+            self.chat = ChatThread([Message(m.text, m.side) for m in spec.chat.messages], fmt, spec.chat.start,
+                                   spec.chat.gap)
+        self.badges = []
+        for b in spec.badges:
+            make = badgefx.price_tag if b.kind == "price" else badgefx.offer_badge
+            kw = {"colour": b.color} if b.color else {}
+            sprite = make(b.text, fmt, **kw)
+            self.badges.append(badgefx.Badge(sprite, b.position[0] * W, b.position[1] * H, b.start, b.angle))
         self.effects = [(registry.get(e.name), registry.get(e.name).params(**e.params)) for e in spec.effects]
         self.endcard = None
         if spec.kind == "end_card":
@@ -100,8 +114,7 @@ class PreparedScene:
                 frame = compose.to_float(camera.warp(self.src, m, W, H))
         else:
             m = None
-            frame = np.empty((H, W, 3), np.float32)
-            frame[:] = self.bg * 0.6
+            frame = self.brand_bg.copy()
         tt = max(t, 0.0)
         pm = self.product.draw(frame, tt) if self.product is not None else None
         ctx = registry.Ctx(t=tt, duration=self.spec.duration, fmt=self.fmt, seed=1000 + 17 * self.index,
@@ -109,11 +122,24 @@ class PreparedScene:
                            product_m=pm, cache=self.cache)
         for eff, prm in self.effects:
             eff.fn(frame, ctx, prm)
+        if self.chat is not None:
+            self.chat.draw(frame, t)
         for cap in self.captions:
             cap.draw(frame, t, self.spec.duration)
+        for b in self.badges:
+            b.draw(frame, t, self.spec.duration)
         if self.endcard is not None:
             self.endcard.draw(frame, t, self.spec.duration)
         return np.clip(frame, 0.0, 1.0, out=frame)
+
+
+def brand_background(colour: np.ndarray, W: int, H: int) -> np.ndarray:
+    """The brand colour as a backdrop: lighter at the top, deeper at the bottom, with a soft vignette."""
+    ys, xs = np.mgrid[0:H, 0:W].astype(np.float32)
+    v = 1.12 - 0.38 * ys / H
+    r = np.sqrt(((xs - W / 2) / W) ** 2 + ((ys - H / 2) / H) ** 2)
+    v *= 1.0 - 0.35 * np.clip(r - 0.25, 0, 1)
+    return np.clip(colour[None, None, :] * v[..., None], 0, 1).astype(np.float32)
 
 
 @dataclass
@@ -162,7 +188,8 @@ class Timeline:
         d = self.d_in[j]
         p = (t - (self.starts[j] - d / 2)) / d
         spec = self.story.scenes[j].transition_in
-        return TRANSITIONS[spec.name](self._scene_frame(j - 1, t), self._scene_frame(j, t), p)
+        return TRANSITIONS[spec.name](self._scene_frame(j - 1, t), self._scene_frame(j, t), p,
+                                      color=tuple(self.scenes[j].bg))
 
     @property
     def frame_count(self) -> int:
