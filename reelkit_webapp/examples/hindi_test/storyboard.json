@@ -1,0 +1,20 @@
+{
+  "version": "1.0",
+  "title": "Hindi text test",
+  "concept": {"customer_motivation": "Festive blouse for Karva Chauth", "central_message": "Riya's blouse makes the evening special",
+              "hook": "Countdown to Karva Chauth", "payoff": "The blouse in full festive light", "cta": "WhatsApp to order",
+              "why_not_a_slideshow": "A countdown builds to the reveal."},
+  "style": {"preset": "festive", "text_color": "#FFFFFF", "accent_color": "#F2C14E", "brand_color": "#5A0F1E", "script": "devanagari"},
+  "brand": {"shop_name": "रिया डिज़ाइनर स्टूडियो", "tagline": "लाजपत नगर", "area": "लाजपत नगर, नई दिल्ली", "whatsapp": "98XXXXXXXX"},
+  "scenes": [
+    {"id": "hook", "purpose": "countdown", "duration": 2.6, "frame": {"kind": "design", "design": "velvet", "color": "#5A0F1E"},
+     "camera": {"move": "push_in", "intensity": 0.4},
+     "texts": [{"style": "word_pop", "text": "करवा चौथ में बस *3 दिन*", "position": "center", "size": "xl"}]},
+    {"id": "reveal", "purpose": "reveal", "duration": 3.0, "frame": {"kind": "nano_edit", "refs": ["photo:blouse"], "prompt": "This blouse on a festive table with diyas"},
+     "camera": {"move": "pull_out", "intensity": 0.5, "focus": [0.55, 0.5]},
+     "texts": [{"style": "slide_up", "text": "हर धागे में *त्योहार* की चमक", "position": "upper", "size": "l"}],
+     "effects": [{"kind": "light_sweep", "intensity": 0.6}, {"kind": "particles", "intensity": 0.5}],
+     "transition_in": {"kind": "whip_left", "duration": 0.4}}
+  ],
+  "end_card": {"duration": 2.2, "line": "आज ही ऑर्डर करें", "cta": "व्हाट्सऐप पर संपर्क करें"}
+}

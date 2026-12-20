@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Director</h1>
+<p id="gemini" class="note" role="status"></p>
+<div class="row">
+  <button id="ask" class="primary">Ask the director</button>
+  <button id="open-load">Load storyboard JSON</button>
+  <span id="busy" class="quiet" role="status"></span>
+</div>
+<div id="message" role="alert"></div>
+<section id="editor" class="panel" hidden>
+  <h2 id="editor-title"></h2>
+  <label class="pick">Choose a file <input type="file" id="json-file" accept=".json,application/json"></label>
+  <label>Storyboard JSON <textarea id="json" rows="22" spellcheck="false" class="code"></textarea></label>
+  <div class="row"><button id="save-json" class="primary">Check and save</button><button id="close-json">Cancel</button></div>
+  <div id="json-message" role="alert"></div>
+</section>
+<section id="board" hidden></section>
+{% endblock %}
+{% block script %}<script src="/static/director.js"></script>{% endblock %}

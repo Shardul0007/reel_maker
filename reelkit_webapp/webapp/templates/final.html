@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Final reel</h1>
+<p id="ready" role="status"></p>
+<div class="row"><button id="render" class="primary" disabled>Render final reel</button>
+  <button id="anyway" hidden>Render anyway with stand-ins</button></div>
+<dialog id="confirm"><h2>Render with stand-ins?</h2><p id="confirm-text"></p>
+  <form method="dialog" class="row"><button value="yes" class="primary">Render anyway</button><button value="no">Cancel</button></form></dialog>
+<div id="message" role="alert"></div>
+<div class="final">
+  <section id="result" class="panel" aria-label="Final reel"></section>
+  <section class="panel"><h2>Instagram caption</h2><pre id="caption" class="caption"></pre><button id="copy-caption">Copy caption</button></section>
+</div>
+{% endblock %}
+{% block script %}<script src="/static/final.js"></script>{% endblock %}

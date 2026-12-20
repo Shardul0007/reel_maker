@@ -1,0 +1,83 @@
+{
+  "version": "1.0",
+  "title": "Rani Haar: the necklace for her wedding day",
+  "concept": {
+    "customer_motivation": "A bride wants a necklace that feels like her own, not one every bride wears.",
+    "central_message": "Aaradhya's Rani Haar is the piece that completes her wedding look.",
+    "hook": "A customer asks for something different for her wedding; the shop answers.",
+    "payoff": "The haar on the bride, then up close: every stone set by hand.",
+    "cta": "WhatsApp to see it in the store.",
+    "why_not_a_slideshow": "A question opens the reel, the bride's mirror moment builds the want, the necklace answers it on her, then the camera moves in to the craft that makes it worth it."
+  },
+  "style": {
+    "preset": "luxury",
+    "text_color": "#FFFFFF",
+    "accent_color": "#F2C14E",
+    "brand_color": "#123B2A",
+    "script": "latin"
+  },
+  "brand": {
+    "shop_name": "Aaradhya",
+    "tagline": "Fine Jewellery",
+    "area": "Karol Bagh, New Delhi",
+    "whatsapp": "98XXXXXXXX"
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "purpose": "Customer asks for something different; the shop answers. Chat on sunlit leaf shadows.",
+      "duration": 4.4,
+      "frame": {"kind": "design", "design": "gobo_leaves", "color": "#4F7F38"},
+      "texts": [
+        {"style": "chat", "speaker": "Customer", "text": "Mujhe shaadi ke liye kuch *alag* chahiye", "position": "center", "size": "l", "start": 0.2, "end": 2.05},
+        {"style": "chat", "speaker": "Aaradhya", "text": "Toh dekhiye hamara **Rani Haar,** *sirf aapke liye.*", "position": "center", "size": "l", "start": 2.15, "end": 4.4}
+      ],
+      "transition_in": {"kind": "cut", "duration": 0.0}
+    },
+    {
+      "id": "mirror",
+      "purpose": "The bride's quiet moment at the mirror before the reveal.",
+      "duration": 2.4,
+      "frame": {"kind": "nano_generate", "refs": ["photo:bride_mirror"],
+                "prompt": "A young Indian bride in a deep maroon velvet lehenga seen from behind, looking into a tall gold-framed mirror, warm bulb lights, soft focus, quiet anticipation, empty space in the top third."},
+      "camera": {"move": "pan_left", "intensity": 0.5, "focus": [0.5, 0.45], "ease": "in_out", "drift": true},
+      "texts": [{"style": "fade", "text": "Woh ek *pal*...", "position": "upper", "size": "l", "start": 0.3}],
+      "effects": [{"kind": "bokeh", "intensity": 0.5}],
+      "transition_in": {"kind": "crossfade", "duration": 0.45}
+    },
+    {
+      "id": "worn",
+      "purpose": "The answer: the Rani Haar on her, the look complete.",
+      "duration": 2.7,
+      "frame": {"kind": "nano_edit", "refs": ["photo:bride_front", "photo:necklace"],
+                "prompt": "Keep this bride, her maroon lehenga and pose. Put this exact gold and diamond necklace on her, sitting at the collarbone. Soft window light from the left, shallow depth of field, premium bridal portrait."},
+      "camera": {"move": "push_in", "intensity": 0.55, "focus": [0.58, 0.34], "ease": "in_out", "drift": true},
+      "texts": [{"style": "word_pop", "text": "Ek look jo *yaad* reh jaaye", "position": "bottom", "size": "l", "start": 0.35}],
+      "effects": [{"kind": "glints", "intensity": 0.6}],
+      "transition_in": {"kind": "luma_wipe", "duration": 0.5}
+    },
+    {
+      "id": "hero",
+      "purpose": "The piece itself on dark velvet, the camera rolling slowly over it.",
+      "duration": 2.8,
+      "frame": {"kind": "nano_edit", "refs": ["photo:necklace"],
+                "prompt": "This exact necklace laid on deep emerald velvet folds, warm gold rim light, dark luxurious background, empty dark space in the top third."},
+      "camera": {"move": "push_rotate", "intensity": 0.5, "focus": [0.45, 0.55], "ease": "in_out", "drift": true},
+      "texts": [{"style": "slide_up", "text": "**Rani Haar** *by Aaradhya*", "position": "top", "size": "l", "start": 0.3}],
+      "effects": [{"kind": "light_sweep", "intensity": 0.7}, {"kind": "glints", "intensity": 0.8}],
+      "transition_in": {"kind": "crossfade", "duration": 0.45}
+    },
+    {
+      "id": "detail",
+      "purpose": "Close on the pendant: the craft that makes it worth it.",
+      "duration": 2.4,
+      "frame": {"kind": "source", "refs": ["photo:necklace"], "crop": [0.12, 0.42, 0.62, 0.55]},
+      "camera": {"move": "pan_up", "intensity": 0.6, "focus": [0.5, 0.5], "ease": "in_out", "drift": true},
+      "texts": [{"style": "word_pop", "text": "Har stone, *haath* se jada", "position": "upper", "size": "l", "start": 0.25, "panel": false}],
+      "effects": [{"kind": "glints", "intensity": 0.9}, {"kind": "particles", "intensity": 0.4}],
+      "transition_in": {"kind": "zoom_blur", "duration": 0.4}
+    }
+  ],
+  "end_card": {"duration": 2.4, "line": "Bridal and festive jewellery", "cta": "Visit us or WhatsApp today", "show_whatsapp": true},
+  "caption": "Kuch alag, sirf aapke liye. Rani Haar, now at Aaradhya, Karol Bagh.\nWhatsApp to see it in store.\n#bridaljewellery #karolbagh #delhibride"
+}

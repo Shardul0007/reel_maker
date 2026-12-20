@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Shot list</h1>
+<div class="progress-line"><strong id="count" role="status"></strong><progress id="bar" max="1" value="0"></progress>
+  <a id="to-final" class="button" href="/projects/{{ pid }}/final">Final reel</a></div>
+<div id="message" role="alert"></div>
+<div class="work">
+  <ol id="cards" class="cards"></ol>
+  <aside class="panel" id="preview" aria-label="Preview"></aside>
+</div>
+{% endblock %}
+{% block script %}
+<script>const MOVES = {{ moves|tojson }}, TRANSITIONS = {{ transitions|tojson }};</script>
+<script src="/static/shots.js"></script>
+{% endblock %}

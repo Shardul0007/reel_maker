@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+{% block main %}
+<h1>Projects</h1>
+<form id="new" class="row panel">
+  <label class="grow">Name of the new project
+    <input name="name" required maxlength="80" placeholder="Aaradhya, Rani Haar reel"></label>
+  <button class="primary">New project</button>
+</form>
+<div id="message" role="alert"></div>
+{% if projects %}
+<ul class="projects">
+  {% for p in projects %}
+  <li><a href="/projects/{{ p.id }}/{{ 'shots' if p.accepted else 'director' if p.version else 'brief' }}">
+    <strong>{{ p.name }}</strong>
+    <span>{{ "Final reel made" if p.final else "Making frames" if p.accepted else "Storyboard to review" if p.version else "Brief" }}</span>
+    <time>{{ p.created[:16] }}</time></a></li>
+  {% endfor %}
+</ul>
+{% else %}<p class="quiet">No projects yet. Each reel is one project.</p>{% endif %}
+{% endblock %}
+{% block script %}
+<script>
+$("#new").addEventListener("submit", async e => {
+  e.preventDefault();
+  await act(e.submitter, $("#message"), async () => {
+    const {id} = await api("POST", "/api/projects", {name: e.target.elements.name.value});
+    location = `/projects/${id}/brief`;
+  });
+});
+</script>
+{% endblock %}
