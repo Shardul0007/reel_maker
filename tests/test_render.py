@@ -27,7 +27,7 @@ GOLDEN_TIMES = (1.2, 4.0, 6.6, 9.0, 11.8)     # hook, zari detail, product + Hin
 @pytest.fixture(scope="module")
 def timeline(tmp_path_factory):
     story, base = load(STORY)
-    return Timeline(story, base, PREVIEW, cache_dir=ROOT / ".cache")
+    return Timeline(story, base, PREVIEW, upscale="off")     # golden frames must not depend on what is cached
 
 
 @pytest.mark.parametrize("name", list(TRANSITIONS))

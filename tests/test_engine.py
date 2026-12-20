@@ -96,3 +96,48 @@ def test_hex_colours():
     assert compose.hex_rgb("#FF8000") == pytest.approx((1.0, 128 / 255, 0.0))
     with pytest.raises(ValueError):
         compose.hex_rgb("orange")
+
+
+# milestone 2: rotate drift and handheld micro-drift
+
+@pytest.mark.parametrize("kind", camera.MOVES)
+@pytest.mark.parametrize("rotate,handheld,margin", [(3.0, 0, 0), (0, 1.0, 0), (4.0, 1.0, 0.04), (-2.5, 0.5, 0)])
+def test_turned_or_shaken_moves_never_show_an_edge(kind, rotate, handheld, margin):
+    mv = camera.Move(kind, 0.15, (0.2, 0.8), rotate=rotate, handheld=handheld, margin=margin, seed=3, duration=3)
+    for src in ((756, 1344), (1344, 756)):
+        for i in range(61):
+            m = camera.matrix(mv, *src, 1080, 1920, i / 60)
+            assert _covers(m, *src, 1080, 1920), (kind, src, rotate, handheld, i)
+
+
+def test_rotate_drift_turns_by_the_asked_angle():
+    mv = camera.Move("static", 0.05, rotate=3.0)
+    angle = lambda p: math.degrees(math.atan2(camera.matrix(mv, 756, 1344, 1080, 1920, p)[1, 0],
+                                              camera.matrix(mv, 756, 1344, 1080, 1920, p)[0, 0]))
+    assert angle(0) == pytest.approx(-1.5, abs=1e-6) and angle(1) == pytest.approx(1.5, abs=1e-6)
+    assert angle(0.5) == pytest.approx(0, abs=1e-6)
+
+
+def test_handheld_is_smooth_small_and_repeatable():
+    mv = camera.Move("static", 0.05, handheld=1.0, seed=7, duration=3.0)
+    xs = np.array([camera.matrix(mv, 756, 1344, 1080, 1920, i / 89)[:, 2] for i in range(90)])
+    steps = np.diff(xs, axis=0)
+    assert np.abs(xs - xs.mean(0)).max() < 0.01 * 1920         # under 1 % of the frame
+    assert np.abs(np.diff(steps, axis=0)).max() < 0.3           # no jitter: speed changes gently
+    again = np.array([camera.matrix(mv, 756, 1344, 1080, 1920, i / 89)[:, 2] for i in range(90)])
+    assert np.array_equal(xs, again)
+    other = camera.Move("static", 0.05, handheld=1.0, seed=8, duration=3.0)
+    assert not np.allclose(xs[10], camera.matrix(other, 756, 1344, 1080, 1920, 10 / 89)[:, 2])
+
+
+def test_no_handheld_or_turn_leaves_milestone_1_moves_unchanged():
+    mv = camera.Move("push_in", 0.12, (0.6, 0.3))
+    m = camera.matrix(mv, 756, 1344, 1080, 1920, 0.4)
+    assert m[0, 1] == 0 and m[1, 0] == 0 and m[0, 0] == m[1, 1]
+
+
+def test_max_zoom_counts_turn_drift_and_margin():
+    plain = camera.max_zoom(camera.Move("push_in", 0.12), 756, 1344, 1080, 1920)
+    assert plain == pytest.approx(1.12)
+    turned = camera.max_zoom(camera.Move("push_in", 0.12, rotate=3, handheld=1, margin=0.04), 756, 1344, 1080, 1920)
+    assert turned > plain * 1.05

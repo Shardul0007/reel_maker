@@ -14,45 +14,161 @@
       "id": "hook",
       "image": "../samples/character_plain_blouse.png",
       "duration": 2.6,
-      "camera": {"move": "push_in", "amount": 0.14, "focus": [0.5, 0.34]},
-      "captions": [{"text": "Diwali kal hai, blouse abhi tak plain?", "position": "lower", "accents": ["Diwali", "plain?"], "size": 0.056, "start": 0.15}]
+      "camera": {
+        "move": "push_in",
+        "amount": 0.14,
+        "focus": [
+          0.5,
+          0.34
+        ],
+        "handheld": 0.6
+      },
+      "captions": [
+        {
+          "text": "Diwali kal hai, blouse abhi tak plain?",
+          "position": "lower",
+          "accents": [
+            "Diwali",
+            "plain?"
+          ],
+          "size": 0.056,
+          "start": 0.15
+        }
+      ]
     },
     {
       "id": "detail",
       "image": "../samples/blouse_detail_zari.png",
       "duration": 2.4,
-      "camera": {"move": "push_in", "amount": 0.16, "focus": [0.5, 0.45]},
-      "effects": [{"name": "shimmer", "params": {"start": 0.1, "length": 0.6}}, {"name": "glints", "params": {"count": 5}}],
-      "captions": [{"text": "Haath ki zari, aapke size mein", "position": "lower", "accents": ["zari"]}],
-      "transition_in": {"name": "zoom_crossfade_flash", "duration": 0.4}
+      "camera": {
+        "move": "push_in",
+        "amount": 0.16,
+        "focus": [
+          0.5,
+          0.45
+        ],
+        "rotate": 1.5
+      },
+      "effects": [
+        {
+          "name": "shimmer",
+          "params": {
+            "start": 0.1,
+            "length": 0.6
+          }
+        },
+        {
+          "name": "glints",
+          "params": {
+            "count": 5
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Haath ki zari, aapke size mein",
+          "position": "lower",
+          "accents": [
+            "zari"
+          ]
+        }
+      ],
+      "transition_in": {
+        "name": "zoom_crossfade_flash",
+        "duration": 0.4
+      }
     },
     {
       "id": "product",
       "image": "../samples/shop_counter_diwali.jpg",
       "background": "blur",
       "duration": 2.6,
-      "camera": {"move": "push_in", "amount": 0.06},
-      "product": {"image": "../samples/blouse_mannequin.png", "center": [0.5, 0.56], "height": 0.56},
-      "effects": [{"name": "gold_dust"}, {"name": "glints", "params": {"on": "product", "count": 4}}],
-      "captions": [{"text": "हर दुल्हन का सपना", "font": "Rozha One", "position": "top", "size": 0.064}],
-      "transition_in": {"name": "zoom_crossfade_flash", "duration": 0.4}
+      "camera": {
+        "move": "push_in",
+        "amount": 0.06
+      },
+      "product": {
+        "image": "../samples/blouse_mannequin.png",
+        "center": [
+          0.5,
+          0.56
+        ],
+        "height": 0.56
+      },
+      "effects": [
+        {
+          "name": "gold_dust"
+        },
+        {
+          "name": "glints",
+          "params": {
+            "on": "product",
+            "count": 4
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "हर दुल्हन का सपना",
+          "font": "Rozha One",
+          "position": "top",
+          "size": 0.064
+        }
+      ],
+      "transition_in": {
+        "name": "zoom_crossfade_flash",
+        "duration": 0.4
+      }
     },
     {
       "id": "payoff",
       "image": "../samples/character_wearing_blouse.png",
       "duration": 2.2,
-      "camera": {"move": "pull_out", "amount": 0.12, "focus": [0.5, 0.35]},
-      "captions": [{"text": "Star of the party", "position": "lower", "accents": ["Star"]}],
-      "transition_in": {"name": "zoom_crossfade_flash", "duration": 0.4}
+      "camera": {
+        "move": "pull_out",
+        "amount": 0.12,
+        "focus": [
+          0.5,
+          0.35
+        ],
+        "parallax": 0.025,
+        "handheld": 0.4
+      },
+      "captions": [
+        {
+          "text": "Star of the party",
+          "position": "lower",
+          "accents": [
+            "Star"
+          ]
+        }
+      ],
+      "transition_in": {
+        "name": "zoom_crossfade_flash",
+        "duration": 0.4
+      }
     },
     {
       "id": "end",
       "kind": "end_card",
       "duration": 2.4,
-      "camera": {"move": "push_in", "amount": 0.05},
-      "effects": [{"name": "gold_dust", "params": {"count": 30}}],
+      "camera": {
+        "move": "push_in",
+        "amount": 0.05
+      },
+      "effects": [
+        {
+          "name": "gold_dust",
+          "params": {
+            "count": 30
+          }
+        }
+      ],
       "title": "Aaj hi aaiye",
-      "transition_in": {"name": "zoom_crossfade_flash", "duration": 0.4}
+      "transition_in": {
+        "name": "zoom_crossfade_flash",
+        "duration": 0.4
+      }
     }
   ],
   "post_caption": "Diwali ke liye haath ki zari wala blouse, aapke size mein. Gupta Boutique, Paschim Vihar."

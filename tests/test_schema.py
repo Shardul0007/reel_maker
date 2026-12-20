@@ -84,3 +84,7 @@ def test_extra_fields_are_refused(raw):
 
 def test_image_scene_needs_an_image(raw):
     _bad(raw, lambda r: r["scenes"][0].pop("image"))
+
+
+def test_effect_on_a_missing_product_is_refused(raw):
+    _bad(raw, lambda r: r["scenes"][2].pop("product"))

@@ -19,26 +19,50 @@ from ..effects import light, registry
 from ..effects.endcard import EndCard
 from ..effects.product import ProductLayer
 from ..effects.transitions import TRANSITIONS
-from ..prep import cutout, source
+from .. import paths
+from ..prep import cutout, depth as depthmap, source, upscale as upscaler
 from ..text import skia_text as st
 from . import camera, compose
+from .depthcam import DepthCamera, DepthMove
 from .encode import Writer
 from .format import FINAL, PREVIEW, Format
 
 
 class PreparedScene:
     def __init__(self, spec: SceneSpec, story: Story, fmt: Format, base: Path, index: int, cache_dir: Path,
-                 fallback_image: Optional[str]):
+                 fallback_image: Optional[str], upscale: str = "cached"):
         self.spec, self.fmt, self.index = spec, fmt, index
+        self.notes: list[str] = []
         W, H = fmt.size
-        self.move = camera.Move(spec.camera.move, spec.camera.amount, tuple(spec.camera.focus), spec.camera.ease)
+        c = spec.camera
+        flat = spec.background == "blur" or spec.kind == "end_card"
+        depth_on = not flat and (c.parallax > 0 or c.focus_pull is not None)
+        self.move = camera.Move(c.move, c.amount, tuple(c.focus), c.ease, rotate=c.rotate, handheld=c.handheld,
+                                margin=2 * c.parallax if depth_on else 0.0, seed=index,
+                                duration=spec.duration + 0.4)
         image = spec.image or fallback_image
         self.src = None
+        self.depthcam = None
         if image:
-            rgb = light.grade(source.load_rgb(base / image), spec.grade)
-            if spec.background == "blur" or spec.kind == "end_card":
+            original = source.load_rgb(base / image)
+            rgb = original
+            if not flat and upscale != "off":
+                up = upscaler.cached(original, cache_dir / "upscale")
+                if up is None and upscale == "esrgan":
+                    up = upscaler.upscale(original, cache_dir / "upscale")
+                if up is not None:
+                    rgb = up
+                else:
+                    self.notes.append(f"{image}: no Real-ESRGAN upscale cached, used Lanczos (run reelkit prep)")
+            rgb = light.grade(rgb, spec.grade)
+            if flat:
                 rgb = source.blurred_background(rgb, W, H, darken=0.45 if spec.kind == "end_card" else 0.25)
-            self.src = source.fit_for_camera(rgb, W, H, 1 + spec.camera.amount)
+            zoom = camera.max_zoom(self.move, rgb.shape[1], rgb.shape[0], W, H)
+            self.src = source.fit_for_camera(rgb, W, H, zoom)
+            if depth_on:
+                d = depthmap.depth(original, cache_dir / "depth")
+                self.depthcam = DepthCamera(self.src, d, W, H, DepthMove(c.parallax, c.parallax_axis, c.focus_pull,
+                                                                          ease=c.ease))
         self.image_f = compose.to_float(self.src) if self.src is not None else None
         self.bg = np.array(compose.hex_rgb(story.shop.brand_color), np.float32)
         self.product = None
@@ -70,7 +94,10 @@ class PreparedScene:
         W, H = self.fmt.size
         if self.src is not None:
             m = camera.matrix(self.move, self.src.shape[1], self.src.shape[0], W, H, p_cam)
-            frame = compose.to_float(camera.warp(self.src, m, W, H))
+            if self.depthcam is not None:
+                frame = compose.to_float(self.depthcam.render(m, min(max(p_cam, 0.0), 1.0)))
+            else:
+                frame = compose.to_float(camera.warp(self.src, m, W, H))
         else:
             m = None
             frame = np.empty((H, W, 3), np.float32)
@@ -99,14 +126,19 @@ class RenderResult:
 
 
 class Timeline:
-    def __init__(self, story: Story, base: Path, fmt: Format = FINAL, cache_dir: Optional[Path] = None):
+    def __init__(self, story: Story, base: Path, fmt: Format = FINAL, cache_dir: Optional[Path] = None,
+                 upscale: str = "cached"):
+        """upscale: "cached" uses Real-ESRGAN results already made by `reelkit prep`, "esrgan" makes missing ones
+        (slow: minutes per image), "off" uses Lanczos only."""
         self.story, self.fmt = story, fmt
-        cache_dir = cache_dir or base / ".cache"
+        cache_dir = cache_dir or paths.cache_dir()
         last_image = None
         self.scenes = []
         for i, s in enumerate(story.scenes):
-            self.scenes.append(PreparedScene(s, story, fmt, base, i, cache_dir, fallback_image=last_image))
+            self.scenes.append(PreparedScene(s, story, fmt, base, i, cache_dir, fallback_image=last_image,
+                                             upscale=upscale))
             last_image = s.image or last_image
+        self.notes = [n for s in self.scenes for n in s.notes]
         self.starts = np.cumsum([0.0] + [s.duration for s in story.scenes])
         self.total = float(self.starts[-1])
         self.d_in = [0.0] + [s.transition_in.duration if s.transition_in.name != "cut" else 0.0

@@ -39,6 +39,11 @@ class CameraSpec(Strict):
     amount: float = Field(0.12, ge=0.0, le=0.35)
     focus: Point = (0.5, 0.5)
     ease: str = "in_out_sine"
+    rotate: float = Field(0.0, ge=-4.0, le=4.0, description="degrees turned over the shot")
+    handheld: float = Field(0.0, ge=0.0, le=1.0, description="slow micro-drift, as if hand-held")
+    parallax: float = Field(0.0, ge=0.0, le=0.05, description="2.5D: share of width the foreground slides")
+    parallax_axis: Literal["x", "y"] = "x"
+    focus_pull: Optional[Literal["to_near", "to_far"]] = None
 
     _focus = field_validator("focus")(lambda cls, v: _in_unit(v))
 
@@ -130,6 +135,9 @@ class SceneSpec(Strict):
             raise ValueError("an image scene needs an image")
         if self.grade not in GRADES:
             raise ValueError(f"unknown grade {self.grade!r}; known: {sorted(GRADES)}")
+        for e in self.effects:
+            if e.params.get("on") == "product" and self.product is None:
+                raise ValueError(f"effect {e.name!r} is set on the product, but the scene has no product")
         for c in self.captions:
             if c.start >= self.duration:
                 raise ValueError(f"caption {c.text!r} starts after the scene ends")

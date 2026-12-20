@@ -5,3 +5,6 @@ __pycache__/
 out/
 .cache/
 reelkit/models/*.onnx
+.downloads/
+!reelkit/models/README.md
+reelkit/models/*.data

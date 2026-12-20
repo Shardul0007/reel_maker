@@ -6,35 +6,24 @@ by a hash of the photo, so a re-render never runs the model again. Never use RMB
 from __future__ import annotations
 
 import hashlib
-import os
-from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-MODEL_NAMES = ("birefnet-general-lite.onnx", "birefnet-general.onnx")
+from . import models
+
 SIZE = 1024
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 STD = np.array([0.229, 0.224, 0.225], np.float32)
 
 
 def model_path() -> Path:
-    """REELKIT_BIREFNET, else reelkit/models, else rembg's folder (~/.u2net)."""
-    if os.environ.get("REELKIT_BIREFNET"):
-        return Path(os.environ["REELKIT_BIREFNET"])
-    for folder in (Path(__file__).resolve().parents[1] / "models", Path.home() / ".u2net"):
-        for name in MODEL_NAMES:
-            if (folder / name).exists():
-                return folder / name
-    raise FileNotFoundError("BiRefNet ONNX model not found: set REELKIT_BIREFNET or put "
-                            "birefnet-general-lite.onnx in reelkit/models")
+    return models.path("birefnet")
 
 
-@lru_cache(maxsize=1)
 def _session():
-    import onnxruntime as ort
-    return ort.InferenceSession(str(model_path()), providers=["CPUExecutionProvider"])
+    return models.session("birefnet")
 
 
 def mask(rgb_u8: np.ndarray) -> np.ndarray:
