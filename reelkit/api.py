@@ -25,7 +25,7 @@ from typing import Callable, Optional, Sequence, Union
 
 from . import paths, qa, stage
 from .batch import rebase
-from .director import llm as llmmod
+from .director import freeform, llm as llmmod
 from .director.brief import Brief, ImageInfo
 from .director.run import direct
 from .director.schema import OwnerFacts, ShopSpec
@@ -46,6 +46,7 @@ class ReelResult:
     paid_calls: int = 0
     cost_inr: float = 0.0
     images: dict = field(default_factory=dict)          # role -> picture used
+    shots: list = field(default_factory=list)           # pictures to make (shots.json): prompt, photo to attach, file
     checks: dict = field(default_factory=dict)          # staged role -> design check
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -86,7 +87,7 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
         shop = shop.model_copy(update={"logo": str(Path(shop.logo).resolve())})
     facts = facts if isinstance(facts, OwnerFacts) else OwnerFacts.model_validate(facts or {})
     template = template or ("T5" if facts.offers else "T1")
-    if template not in TEMPLATES:
+    if template not in TEMPLATES and template != "F":
         raise ValueError(f"unknown template {template!r}; known: {sorted(TEMPLATES)}")
     res = ReelResult(ok=False, mp4=None, template=template, cache_dir=cache_dir)
 
@@ -107,15 +108,18 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
         raise ValueError("render_reel needs at least one photo")
 
     # 1. stage
-    shots = stage.shot_list(template, Path(photos[0].path), product, area=shop.area, theme=theme)
-    (out_dir / "shots.json").write_text(json.dumps(shots, indent=2, ensure_ascii=False), encoding="utf-8")
+    product_photo = Path(photos[0].path)
+    res.shots = stage.shot_list(template, product_photo, product, area=shop.area, theme=theme)
+    _save_shots(res, out_dir)
     stand_ins = []
-    for role in stage.roles_to_stage(template):
+
+    def make(role, prompt=None, about=None):
+        """Stage one picture; returns it, or None after recording the problem."""
         try:
-            s = stager.stage(role, Path(photos[0].path), product, area=shop.area, theme=theme)
+            s = stager.stage(role, product_photo, product, area=shop.area, theme=theme, prompt=prompt, about=about)
         except (stage.CapReached, stage.StageError) as e:
             res.problems.append(f"stage {role}: {e}")
-            continue
+            return None
         finally:
             res.paid_calls = stager.paid_calls
         for row in [s.row] + s.extra_rows:
@@ -125,8 +129,12 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
             stand_ins.append(f"stage {role}: {s.check}")
         if s.check.startswith("different"):
             res.problems.append(f"stage {role}: the design changed ({s.check[len('different: '):]})")
-        photos.append(ImageInfo(path=str(s.path), about=s.about))
-    res.paid_calls = stager.paid_calls
+        return s
+
+    for role in stage.roles_to_stage(template):
+        s = make(role)
+        if s is not None:
+            photos.append(ImageInfo(path=str(s.path), about=s.about))
     if res.problems:
         return _finish(res, out_dir, t0)
 
@@ -145,10 +153,25 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
     if not d.ok:
         res.problems += [f"director: {p.line()}" for p in d.problems]
         return _finish(res, out_dir, t0)
+    story = d.story
+    if template == "F":                                 # the director's new pictures: made now, then swapped in
+        out = d.writer_output
+        res.shots = [{"role": s.id, "prompt": stage.custom_prompt(s.make, product), "attach": product_photo.name,
+                      "file": f"{s.id}.png", "about": s.make, "make": True} for s in out.made()]
+        _save_shots(res, out_dir)
+        made = {}
+        for s in out.made():
+            got = make(s.id, prompt=stage.custom_prompt(s.make, product), about=s.make)
+            if got is not None:
+                made[s.id] = str(got.path)
+        if res.problems:
+            return _finish(res, out_dir, t0)
+        story = freeform.build(out, shop, facts, brief, made, cache_dir)
+        res.images = {sc.id: sc.image for sc in story.scenes if sc.image}
 
     res.problems += stand_ins                 # a preview can render; the reel is not finished
     # 3. qa, 4. render
-    story, rep, fixed = qa.check_and_fix(d.story, out_dir, cache_dir)
+    story, rep, fixed = qa.check_and_fix(story, out_dir, cache_dir)
     res.qa_fixed = fixed
     (out_dir / "qa.json").write_text(json.dumps(rep.to_dict() | {"fixed": fixed}, indent=2, ensure_ascii=False),
                                      encoding="utf-8")
@@ -160,6 +183,10 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
     res.notes += [f"qa: {f.line()}" for f in rep.findings if f.severity == "warn"]
     res.ok = rep.ok and not res.problems
     return _finish(res, out_dir, t0)
+
+
+def _save_shots(res: ReelResult, out_dir: Path) -> None:
+    (out_dir / "shots.json").write_text(json.dumps(res.shots, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def _finish(res: ReelResult, out_dir: Path, t0: float) -> ReelResult:

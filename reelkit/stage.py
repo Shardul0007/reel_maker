@@ -88,7 +88,15 @@ class DesignVerdict(BaseModel):
 
 
 def roles_to_stage(template: str) -> list[str]:
+    """The pictures a template needs made. Free-form ("F") reels ask for theirs shot by shot (custom prompts)."""
+    if template == "F":
+        return []
     return [r for r in TEMPLATES[template].roles if r in STAGE_ROLES]
+
+
+def custom_prompt(what: str, product: str) -> str:
+    """A free-form shot's new picture: the director's words, between the same keep-the-design rules."""
+    return KEEP.format(product=product) + what.strip() + " " + LOOK
 
 
 def prompt_for(role: str, product: str, area: Optional[str] = None, theme: Optional[str] = None,
@@ -143,10 +151,16 @@ class MockImages:
         self.library = Path(library or os.environ.get("REELKIT_MOCK_IMAGES") or ROOT / "samples" / "mock_stage.json")
         self.map = json.loads(self.library.read_text(encoding="utf-8"))
 
-    def make(self, role: str, photo: bytes, prompt: str) -> tuple[bytes, float]:
+    def pick(self, role: str, prompt: str = "") -> Path:
+        """The library picture for a role; for a free-form shot, by what its prompt asks for."""
         if role not in self.map:
-            raise StageError(f"the mock library has no image for role {role!r}")
-        return (self.library.parent / self.map[role]).read_bytes(), 0.0
+            low = prompt.lower()
+            role = ("worn" if any(w in low for w in ("wearing", "woman", "bride", "girl", "model")) else
+                    "surface" if any(w in low for w in ("table", "flat", "laid", "close")) else "worn")
+        return self.library.parent / self.map[role]
+
+    def make(self, role: str, photo: bytes, prompt: str) -> tuple[bytes, float]:
+        return self.pick(role, prompt).read_bytes(), 0.0
 
     def describe(self) -> dict:
         return {"mode": self.mode, "model": self.model, "library": str(self.library)}
@@ -266,17 +280,18 @@ class Stager:
                "mode": "live", "what": "design check", "cost_inr": 0.0, "cached": False}
         return v, row
 
-    def _hand_made(self, role: str, photo: Path, product: str, area, theme) -> Staged:
+    def _hand_made(self, role: str, photo: Path, product: str, area, theme, prompt: str = "",
+                   about: Optional[str] = None) -> Staged:
         row = {"provider": "owner", "model": ManualFrames.model, "units": 1, "unit": "images", "mode": "manual",
                "what": f"stage {role}", "cost_inr": 0.0, "cached": False}
+        about = about or about_for(role, product)
         found = self.provider.find(role)
         if found is None:
-            stand_in = MockImages()
-            path = stand_in.library.parent / stand_in.map[role]
-            return Staged(role, path, about_for(role, product), False, row | {"mode": "stand-in"},
+            path = MockImages().pick(role, prompt)
+            return Staged(role, path, about, False, row | {"mode": "stand-in"},
                           check=f"stand-in: make the {role} picture by hand and save it as {role}.png",
                           stand_in=True)
-        out = Staged(role, found, about_for(role, product), False, row)
+        out = Staged(role, found, about, False, row)
         if role == "before":
             out.check = "not needed"
         elif self.llm is None or self.llm.mode == "mock":
@@ -288,14 +303,16 @@ class Stager:
         return out
 
     def stage(self, role: str, photo: Path, product: str, area: Optional[str] = None,
-              theme: Optional[str] = None) -> Staged:
+              theme: Optional[str] = None, prompt: Optional[str] = None, about: Optional[str] = None) -> Staged:
+        """role: a template role, or a free-form shot id with its own prompt and about."""
         photo = Path(photo)
+        custom = prompt is not None
         if self.provider.mode == "manual":
-            return self._hand_made(role, photo, product, area, theme)
+            return self._hand_made(role, photo, product, area, theme, prompt or "", about)
         data = photo.read_bytes()
-        prompt = prompt_for(role, product, area, theme)
+        prompt = prompt if custom else prompt_for(role, product, area, theme)
         path, cached, row = self._make(role, data, prompt)
-        out = Staged(role, path, about_for(role, product), cached, row)
+        out = Staged(role, path, about or about_for(role, product), cached, row)
         if role == "before":
             out.check = "not needed"
             return out
@@ -307,8 +324,11 @@ class Stager:
         if v.same:
             out.check = "same"
             return out
+        retry = (prompt + " The last picture changed the design (" + "; ".join(v.differences) +
+                 "): keep it identical to the photo.") if custom else prompt_for(role, product, area, theme,
+                                                                                  fix=v.differences)
         try:                                               # one retry with the differences named
-            path2, cached2, row2 = self._make(role, data, prompt_for(role, product, area, theme, fix=v.differences))
+            path2, cached2, row2 = self._make(role, data, retry)
         except CapReached:
             out.check = "different: " + "; ".join(v.differences)
             return out

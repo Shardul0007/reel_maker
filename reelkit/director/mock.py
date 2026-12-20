@@ -121,3 +121,67 @@ def write(brief: Brief, seed: int, schema):
     return schema.model_validate({
         "template": tid, "images": [{"role": r, "image": i} for r, i in cast.items()], "hook": hook, "chat": chat,
         "scenes": scenes, "end_title": end, "post_caption": post, "why": f"mock writer, seed {seed}"})
+
+
+# ------------------------------------------------------------------ free-form storyboards ("F")
+
+DETAIL_WORDS = ("close-up", "closeup", "detail", "zari", "embroidery", "stone", "texture", "macro")
+FREE_TRANSITIONS = (("whip_pan", "zoom_blur", "crossfade"), ("cut", "flash", "slide_up"),
+                    ("zoom_blur", "crossfade", "whip_pan_right"), ("luma_wipe", "cut", "zoom_crossfade_flash"))
+
+
+def freeform(brief: Brief, seed: int, schema):
+    """A valid free-form storyboard from the brief alone: the product wide, the product worn (a new picture when no
+    photo shows a person), the work up close with two cuts, and the hero again if there is time."""
+    from .freeform import CHAT_S, END_S, _is_person
+    fill = dict(shop=brief.shop.name, area=(brief.shop.area or "").split(",")[0] or brief.shop.name,
+                theme=brief.theme or "")
+    hooks = HOOKS if brief.theme else HOOKS_PLAIN
+    hook = _pick(hooks, seed).format(**fill)
+    recent = {h.lower() for h in brief.recent_hooks}
+    k = 1
+    while hook.lower() in recent and k < len(hooks):
+        hook = _pick(hooks, seed, k).format(**fill)
+        k += 1
+    abouts = [im.about.lower() for im in brief.images]
+    person = next((i for i, a in enumerate(abouts) if _is_person(a)), None)
+    detail = next((i for i, a in enumerate(abouts) if any(w in a for w in DETAIL_WORDS) and i != person), None)
+    product = next((i for i in range(len(abouts)) if i not in (person, detail)), detail if detail is not None else 0)
+    tr = _pick(FREE_TRANSITIONS, seed)
+    shots = [{"id": "wide", "purpose": "the piece itself, first look", "photo": product, "move": "pull_out",
+              "focus": [0.5, 0.45], "caption": None if seed % 2 else _pick(BANK["product"], seed).format(**fill),
+              "transition": "cut", "effect": "light_leak"}]
+    if person is not None:
+        shots.append({"id": "worn", "purpose": "the answer: worn, admired", "photo": person, "move": "push_in",
+                      "focus": [0.5, 0.38], "caption": _pick(BANK["worn"], seed), "position": "top",
+                      "transition": tr[0], "effect": "bokeh"})
+    elif brief.category == "clothing":
+        where = f"a {brief.theme} celebration" if brief.theme else "a festive family gathering"
+        shots.append({"id": "worn", "purpose": "the answer: worn, admired",
+                      "make": f"A young Indian woman wearing the {brief.product}, a three-quarter portrait at {where}, "
+                              f"smiling, the product fully visible, warm evening light.",
+                      "move": "push_in", "focus": [0.5, 0.38], "caption": _pick(BANK["worn"], seed),
+                      "position": "top", "transition": tr[0], "effect": "bokeh"})
+    close = detail if detail is not None else product
+    shots.append({"id": "work", "purpose": "why it is worth it: the work up close", "photo": close, "move": "push_in",
+                  "focus": [0.5, 0.5], "cuts": [{"at": 1.0}, {"at": 2.0, "zoom": 2.2}],
+                  "caption": _pick(BANK["detail"], seed, 1).format(**fill), "transition": tr[1], "effect": "glints"})
+    chat = [{"text": m.format(**fill), "side": side} for m, side in _pick(CHATS, seed)] if seed % 2 == 0 else []
+    fixed = (CHAT_S if chat else 0.0) + END_S
+    if len(shots) < 4 and fixed + 2.6 * (len(shots) + 1) <= 14.5:
+        shots.append({"id": "hero", "purpose": "the invitation: the piece once more", "photo": product,
+                      "move": "push_in", "focus": [0.5, 0.5], "caption": _pick(BANK["hero"], seed),
+                      "transition": tr[2], "effect": "shimmer"})
+    each = round(min(3.0, max(2.0, (13.0 - fixed) / len(shots))), 1)
+    for s in shots:
+        s["duration"] = 3.0 if s.get("cuts") else each
+        if s.get("caption") is None:
+            s.pop("caption", None)
+    if not chat:
+        shots[0].pop("caption", None)                 # the hook is the first shot's caption
+    end = _fit(_pick(ENDS, seed).format(**fill), 40, ENDS[0])
+    post = f"{brief.product[:1].upper()}{brief.product[1:]}, at {brief.shop.name}"
+    post += f", {brief.shop.area}." if brief.shop.area else "."
+    post += " Message us on WhatsApp."
+    return schema.model_validate({"hook": hook, "chat": chat, "shots": shots, "end_title": end,
+                                  "post_caption": post, "why": f"mock director, seed {seed}"})

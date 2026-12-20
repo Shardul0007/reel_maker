@@ -26,7 +26,7 @@ class LLMError(RuntimeError):
 class LLM:
     """generate(task, prompt, schema, images, context) -> an instance of schema.
 
-    task is "writer" or "critic". Live models read the prompt and images; the mock reads context instead."""
+    task is "writer", "freeform", "critic" or "design". Live models read the prompt and images; the mock reads context instead."""
     mode = "base"
     calls = 0
 
@@ -50,6 +50,8 @@ class MockLLM(LLM):
         self.calls += 1
         if task == "writer":
             return mock.write(context["brief"], self.seed + 13 * int(bool(context.get("problems"))), schema)
+        if task == "freeform":
+            return mock.freeform(context["brief"], self.seed + 13 * int(bool(context.get("problems"))), schema)
         if task == "critic":
             return schema(ok=True, problems=[], hook_strength=3)
         raise ValueError(f"unknown task {task!r}")

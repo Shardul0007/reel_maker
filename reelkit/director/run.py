@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..templates import Script, build
-from . import checks, critic, writer
+from . import checks, critic, freeform, writer
 from .brief import Brief
 from .checks import Problem
 from .llm import LLM
@@ -35,8 +35,18 @@ class Direction:
     writer_output: Optional[writer.WriterOutput] = None
 
 
-def _assess(out: writer.WriterOutput, brief: Brief, base: Path):
-    """Build the story; return (story, script, images, problems). Build errors are problems too."""
+def _assess(out, brief: Brief, base: Path):
+    """Build the story; return (story, script, images, problems). Build errors are problems too.
+
+    A free-form storyboard's new pictures do not exist yet: the product photo stands in for them while the director
+    works (render_reel swaps in the made pictures afterwards)."""
+    if isinstance(out, freeform.FreeformOutput):
+        try:
+            made = {s.id: brief.images[0].path for s in out.made()}
+            story = freeform.build(out, brief.shop, brief.facts, brief, made)
+        except ValueError as e:
+            return None, None, {}, [Problem("build", "F", str(e).replace("\n", " ")[:600])]
+        return story, None, {}, checks.run(story, None, brief)
     try:
         images = out.image_paths(brief)
         script = out.script()
@@ -56,12 +66,13 @@ def direct(brief: Brief, base: Path, llm: LLM) -> Direction:
     notes = []
     if getattr(llm, "note", None):
         notes.append(llm.note)
-    out = writer.write(brief, llm)
+    write = freeform.write if brief.template == "F" else writer.write
+    out = write(brief, llm)
     calls, rewrites = 1, 0
     story, script, images, problems = _assess(out, brief, base)
 
     if problems:                                           # 2a
-        out = writer.write(brief, llm, previous=out, problems=[p.line() for p in problems])
+        out = write(brief, llm, previous=out, problems=[p.line() for p in problems])
         calls, rewrites = calls + 1, 1
         story, script, images, problems = _assess(out, brief, base)
         if problems:
@@ -77,7 +88,7 @@ def direct(brief: Brief, base: Path, llm: LLM) -> Direction:
     calls += 1
     if rv.ok or not rv.problems:
         return Direction(True, story, script, images, [], calls, rewrites, rv, notes, out)
-    out = writer.write(brief, llm, previous=out, problems=[p.line() for p in _from_review(rv)])
+    out = write(brief, llm, previous=out, problems=[p.line() for p in _from_review(rv)])
     calls, rewrites = calls + 1, 1
     story, script, images, problems = _assess(out, brief, base)
     notes.append("critic not re-run after the rewrite (one rewrite at most, three calls at most)")

@@ -48,6 +48,8 @@ def eligible(brief: Brief) -> list[str]:
     """Templates this brief can fill: enough photos, and an owner offer for the offer template."""
     ok = [t.id for t in TEMPLATES.values()
           if len(t.roles) <= len(brief.images) and (brief.facts.offers or not t.needs_offer)]
+    if brief.template == "F":
+        return ["F"]
     if brief.template:
         if brief.template not in ok:
             raise ValueError(f"template {brief.template} cannot be made from this brief "

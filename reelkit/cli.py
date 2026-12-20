@@ -70,7 +70,8 @@ def main(argv=None) -> int:
     rl.add_argument("--shop", required=True, help='shop.json: {"shop": {...}, "facts": {...}} or just the shop')
     rl.add_argument("--photos", nargs="+", required=True, help="the owner's photos, the product photo first")
     rl.add_argument("--product", required=True)
-    rl.add_argument("--template", choices=sorted(["T1", "T2", "T3", "T4", "T5"]))
+    rl.add_argument("--template", choices=["F", "T1", "T2", "T3", "T4", "T5"],
+                    help="F: free-form, the director plans every shot (default T5 with an offer, else T1)")
     rl.add_argument("--theme")
     rl.add_argument("--out-dir", required=True)
     rl.add_argument("--preview", action="store_true")
