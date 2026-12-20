@@ -1,9 +1,12 @@
 """Settings from the environment and an optional .env file. Values are never printed.
 
     PROVIDER_MODE        mock (default) or live
-    ALLOW_PAID_CALLS     false (default); only "true" allows a paid call (milestone 7)
-    GEMINI_FREE_API_KEY  key of a Google AI Studio project with no billing linked (the writer and critic)
+    ALLOW_PAID_CALLS     false (default); only "true" allows a paid call (Nano Banana staging)
+    GEMINI_FREE_API_KEY  key of a Google AI Studio project with no billing linked (writer, critic, design check)
     REELKIT_GEMINI_MODEL default gemini-3.1-flash-lite
+    GEMINI_API_KEY       the paid key, for Nano Banana only; GEMINI_IMAGE_MODEL default gemini-nano-banana-3
+    NB_MAX_IMAGES_PER_RUN, NB_MAX_IMAGES_PER_DAY   caps on paid images (default 6 and 30); USD_TO_INR default 92
+    See .env.example.
     REELKIT_ENV          path of the .env file to read (default: .env in the current folder)
 """
 from __future__ import annotations

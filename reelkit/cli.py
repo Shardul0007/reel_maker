@@ -9,6 +9,8 @@
     reelkit write  --brief brief.json [--seed 3] [--out-dir dir]              # the director: writer + critic -> story
     reelkit qa     --story story.json [--fix]                                 # check captions, safe zones, length, label
     reelkit batch  --briefs a.json b.json ... --out-dir reels [--preview]     # director -> QA -> render, per brief
+    reelkit reel   --shop shop.json --photos p.png --product "..." --out-dir r [--template T1] [--preview]
+                                                   # what the worker calls: stage -> director -> QA -> render
 
 For build, a brief is {"shop": {...}, "facts": {...}, "images": {role: path}}. For write, the director's brief lists
 photos with a line about each and lets the writer cast them: see reelkit/director/brief.py and
@@ -64,8 +66,18 @@ def main(argv=None) -> int:
     bt.add_argument("--out-dir", required=True)
     bt.add_argument("--preview", action="store_true")
     bt.add_argument("--seed", type=int, default=0, help="mock mode: brief i uses seed + i")
+    rl = sub.add_parser("reel", help="photos to a posted-ready reel: render_reel, what the reel_maker worker calls")
+    rl.add_argument("--shop", required=True, help='shop.json: {"shop": {...}, "facts": {...}} or just the shop')
+    rl.add_argument("--photos", nargs="+", required=True, help="the owner's photos, the product photo first")
+    rl.add_argument("--product", required=True)
+    rl.add_argument("--template", choices=sorted(["T1", "T2", "T3", "T4", "T5"]))
+    rl.add_argument("--theme")
+    rl.add_argument("--out-dir", required=True)
+    rl.add_argument("--preview", action="store_true")
     a = ap.parse_args(argv)
 
+    if a.cmd == "reel":
+        return _reel(a)
     if a.cmd == "qa":
         return _qa(a)
     if a.cmd == "batch":
@@ -226,3 +238,22 @@ def _qa(a) -> int:
         print("  ", f.line())
     print(f"{'ok' if rep.ok else 'NOT OK'}  {rep.duration:.1f}s")
     return 0 if rep.ok else 1
+
+
+def _reel(a) -> int:
+    from .api import render_reel
+    d = json.loads(Path(a.shop).read_text(encoding="utf-8"))
+    shop, facts = (d["shop"], d.get("facts")) if "shop" in d else (d, None)
+    if shop.get("logo") and not Path(shop["logo"]).is_absolute():
+        shop["logo"] = str(Path(a.shop).resolve().parent / shop["logo"])
+    r = render_reel(shop, a.photos, a.template, product=a.product, facts=facts, theme=a.theme, out_dir=a.out_dir,
+                    preview=a.preview, on_cost=lambda c: print(f"cost   {c['what']:16s} {c['mode']:4s} "
+                                                               f"{c['model']}  x{c['units']}  Rs {c['cost_inr']:.2f}"
+                                                               + ("  (cached)" if c.get("cached") else "")))
+    for n in r.notes:
+        print("note  ", n)
+    for p in r.problems:
+        print("PROBLEM", p)
+    print(f"{'ok' if r.ok else 'NOT OK'}  {r.template}  {r.duration}s  paid images {r.paid_calls}  Rs {r.cost_inr:.2f}"
+          f"  -> {r.mp4}")
+    return 0 if r.ok else 1

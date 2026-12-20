@@ -1,0 +1,5 @@
+{
+  "shop": {"name": "Gupta Boutique", "name_local": "गुप्ता बुटीक", "area": "Paschim Vihar, Delhi",
+           "whatsapp": "+91 90000 00000", "logo": "../../samples/logo_test.png"},
+  "facts": {"prices": ["Zari blouse ₹2,499"], "offers": ["Diwali: 15% off on blouses"]}
+}

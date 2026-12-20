@@ -1,0 +1,160 @@
+"""The one call the reel_maker worker makes:
+
+    render_reel(shop, images, template) -> ReelResult (result.mp4 is the reel)
+
+From the owner's uploaded photos to a reel ready to post:
+
+    1. stage     Nano Banana makes the shots the template needs from the product photo (paid; mock by default)
+    2. direct    the writer and critic write the story on the free Gemini key (mock by default)
+    3. qa        caption, contrast, safe zone, length and AI-label checks, with the fixes QA can make itself
+    4. render    1080x1920 MP4 (540x960 with preview=True)
+
+Every model call becomes a cost row in the shape of reel_maker's costs table (provider, model, units, cost_inr) plus
+mode, what and cached. Rows go to on_cost as they happen and are returned; result.json in out_dir keeps them too.
+Paid rows are the live, uncached Nano Banana images; nothing else here costs money.
+
+When no template is given: T5 (festive offer) if the owner gave an offer, else T1 (chat hook).
+"""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable, Optional, Sequence, Union
+
+from . import paths, qa, stage
+from .batch import rebase
+from .director import llm as llmmod
+from .director.brief import Brief, ImageInfo
+from .director.run import direct
+from .director.schema import OwnerFacts, ShopSpec
+from .engine.format import FINAL, PREVIEW
+from .engine.timeline import Timeline
+from .templates import TEMPLATES
+
+Photo = Union[str, Path, dict]
+
+
+@dataclass
+class ReelResult:
+    ok: bool
+    mp4: Optional[Path]
+    template: Optional[str]
+    duration: float = 0.0
+    costs: list[dict] = field(default_factory=list)
+    paid_calls: int = 0
+    cost_inr: float = 0.0
+    images: dict = field(default_factory=dict)          # role -> picture used
+    checks: dict = field(default_factory=dict)          # staged role -> design check
+    problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    qa_fixed: list[str] = field(default_factory=list)
+    render_seconds: float = 0.0
+    cache_dir: Optional[Path] = None
+
+
+def _photos(images: Sequence[Photo], product: str) -> list[ImageInfo]:
+    out = []
+    for im in images:
+        if isinstance(im, dict):
+            out.append(ImageInfo(path=str(Path(im["path"]).resolve()), about=im.get("about") or f"the {product}"))
+        else:
+            out.append(ImageInfo(path=str(Path(im).resolve()), about=f"the owner's photo of the {product}"))
+    return out
+
+
+def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: Optional[str] = None, *,
+                product: str, facts: Union[dict, OwnerFacts, None] = None, theme: Optional[str] = None,
+                notes: Optional[str] = None, category: str = "clothing", language: str = "hinglish",
+                recent_hooks: Sequence[str] = (), out_dir: Union[str, Path], preview: bool = False,
+                env: Optional[dict] = None, on_cost: Optional[Callable[[dict], None]] = None,
+                image_client=None, llm: Optional[llmmod.LLM] = None, cache_dir: Optional[Path] = None,
+                seed: int = 0) -> ReelResult:
+    """images: the owner's photos, the main product photo first (a path, or {"path", "about"}). Paths in shop
+    (logo) are absolute or relative to the current folder."""
+    t0 = time.time()
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = Path(cache_dir or paths.cache_dir())
+    shop = shop if isinstance(shop, ShopSpec) else ShopSpec.model_validate(shop)
+    if shop.logo:
+        shop = shop.model_copy(update={"logo": str(Path(shop.logo).resolve())})
+    facts = facts if isinstance(facts, OwnerFacts) else OwnerFacts.model_validate(facts or {})
+    template = template or ("T5" if facts.offers else "T1")
+    if template not in TEMPLATES:
+        raise ValueError(f"unknown template {template!r}; known: {sorted(TEMPLATES)}")
+    res = ReelResult(ok=False, mp4=None, template=template, cache_dir=cache_dir)
+
+    def cost(row: dict) -> None:
+        res.costs.append(row)
+        if on_cost:
+            on_cost(row)
+
+    model = llm or llmmod.from_env(env, seed=seed)
+    if getattr(model, "note", None):
+        res.notes.append(model.note)
+    stager = stage.from_env(env, cache_dir=cache_dir, client=image_client, llm=model)
+    if stager.note:
+        res.notes.append(stager.note)
+    photos = _photos(images, product)
+    if not photos:
+        raise ValueError("render_reel needs at least one photo")
+
+    # 1. stage
+    for role in stage.roles_to_stage(template):
+        try:
+            s = stager.stage(role, Path(photos[0].path), product, area=shop.area, theme=theme)
+        except (stage.CapReached, stage.StageError) as e:
+            res.problems.append(f"stage {role}: {e}")
+            continue
+        finally:
+            res.paid_calls = stager.paid_calls
+        for row in [s.row] + s.extra_rows:
+            cost(row)
+        res.checks[role] = s.check
+        if s.check.startswith("different"):
+            res.problems.append(f"stage {role}: the design changed ({s.check[len('different: '):]})")
+        photos.append(ImageInfo(path=str(s.path), about=s.about))
+    res.paid_calls = stager.paid_calls
+    if res.problems:
+        return _finish(res, out_dir, t0)
+
+    # 2. direct
+    brief = Brief(shop=shop, facts=facts, category=category, product=product, theme=theme, notes=notes,
+                  language=language, images=photos, template=template, recent_hooks=list(recent_hooks))
+    try:
+        d = direct(brief, out_dir, model)
+    except (ValueError, llmmod.LLMError) as e:
+        res.problems.append(f"director: {e}")
+        return _finish(res, out_dir, t0)
+    cost({"provider": "google", "model": getattr(model, "model", "mock"), "units": d.calls, "unit": "calls",
+          "mode": model.mode, "what": "director", "cost_inr": 0.0, "cached": False})
+    res.notes += d.notes
+    res.images = dict(d.images)
+    if not d.ok:
+        res.problems += [f"director: {p.line()}" for p in d.problems]
+        return _finish(res, out_dir, t0)
+
+    # 3. qa, 4. render
+    story, rep, fixed = qa.check_and_fix(d.story, out_dir, cache_dir)
+    res.qa_fixed = fixed
+    (out_dir / "qa.json").write_text(json.dumps(rep.to_dict() | {"fixed": fixed}, indent=2, ensure_ascii=False),
+                                     encoding="utf-8")
+    (out_dir / "story.json").write_text(rebase(story, out_dir, out_dir).model_dump_json(indent=2, exclude_defaults=True),
+                                        encoding="utf-8")
+    r = Timeline(story, out_dir, PREVIEW if preview else FINAL, cache_dir=cache_dir).render(out_dir / "reel.mp4")
+    res.mp4, res.duration, res.render_seconds = r.path, round(r.duration_s, 2), round(r.seconds, 1)
+    res.problems += [f"qa: {f.line()}" for f in rep.findings if f.severity == "error"]
+    res.notes += [f"qa: {f.line()}" for f in rep.findings if f.severity == "warn"]
+    res.ok = rep.ok and not res.problems
+    return _finish(res, out_dir, t0)
+
+
+def _finish(res: ReelResult, out_dir: Path, t0: float) -> ReelResult:
+    res.cost_inr = round(sum(c["cost_inr"] for c in res.costs), 2)
+    data = asdict(res) | {"seconds": round(time.time() - t0, 1)}
+    data["mp4"] = res.mp4.name if res.mp4 else None
+    data["cache_dir"] = None
+    (out_dir / "result.json").write_text(json.dumps(data, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    return res

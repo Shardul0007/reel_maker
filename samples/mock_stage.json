@@ -1,0 +1,9 @@
+{
+  "worn": "character_wearing_blouse.png",
+  "surface": "blouse_detail_zari.png",
+  "before": "character_plain_blouse.png",
+  "after": "character_wearing_blouse.png",
+  "look1": "character_wearing_blouse.png",
+  "look2": "character_holding_blouse.png",
+  "look3": "character_waving.png"
+}

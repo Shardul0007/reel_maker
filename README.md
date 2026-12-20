@@ -18,6 +18,8 @@ python -m reelkit build --brief stories/t1_demo/brief.json --script stories/t1_d
 python -m reelkit write --brief stories/director_demo/brief.json --seed 4   # writer + critic -> story.json
 python -m reelkit qa --story stories/t1_demo/story.json [--fix]           # what a viewer would trip over
 python -m reelkit batch --briefs a.json b.json --out-dir reels [--preview]  # director -> QA -> render, each brief
+python -m reelkit reel --shop stories/shop_demo/shop.json --photos samples/blouse_mannequin.png \
+    --product "maroon zari blouse" --template T1 --out-dir out/shop_demo     # photos -> posted-ready reel
 python -m pytest
 ```
 
@@ -113,6 +115,33 @@ Speed, 1080x1920, process pinned to 2 cores (`REELKIT_THREADS=2`), cached upscal
 37 s, T5 39 s for 11 to 12.6 s reels (measured 20 Dec 2026 on a desktop CPU; a cloud vCPU may be slower). Preview
 renders take 8 to 13 s.
 
+## From photos to a reel: render_reel
+
+`reelkit.api.render_reel(shop, images, template)` is the one call for the reel_maker worker. It runs four steps:
+stage, then director, then QA, then render. Every model call comes back as a cost row for the `costs` table. See
+`docs/integration.md` for the worker side.
+
+**Staging (the only paid step)**
+
+Nano Banana turns the product photo into the shots a template needs:
+
+| Template | Staged shots |
+| --- | --- |
+| T1 | worn and on a surface |
+| T2 | before and after |
+| T4 | three looks |
+| T3, T5 | none (they use the owner's photo, cut out) |
+
+Paid images run only when both `PROVIDER_MODE=live` and `ALLOW_PAID_CALLS=true` are set, together with a real
+`GEMINI_API_KEY`. There is a cap per run and a cap per day, and each cap is taken before the call. Images are cached
+by photo + prompt + model. Mock and live never share a cache. Mock answers from `samples/mock_stage.json` for free.
+
+**Design check**
+
+A staged picture must keep the product's design, which a Gemini look on the free key checks. Colour statistics were
+tried and could not tell the plain blouse from the zari one. If the design changed, the image is made once more
+with the differences named, then flagged if it is still wrong.
+
 ## Layout
 
 ```
@@ -127,6 +156,7 @@ reelkit/
   prep/       source fitting, BiRefNet cut-out, Depth Anything V2 Small depth, Real-ESRGAN x4plus upscale
   director/   story schema, brief, writer, critic, free checks, mock writer, the run loop, prompts
   qa.py       QA checks and safe fixes;  batch.py  many briefs to checked reels
+  stage.py    Nano Banana staging, caps, cache, design check;  api.py  render_reel
 stories/      hand-written example stories
 samples/      old Nano Banana images used for testing (no paid calls)
 tests/        unit tests and golden frames (refresh with REELKIT_UPDATE_GOLDEN=1 after an intended change)
