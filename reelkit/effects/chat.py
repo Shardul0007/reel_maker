@@ -104,6 +104,11 @@ class ChatThread:
         self.typing_bubble = _bubble(0.20 * W, 0.058 * H, IN_BG, "in", 0.022 * H)
         self.done = t - gap
         self.dot = self._dot(0.0085 * H)
+        # the thread only ever shows between the top of the safe zone and a little below its bottom: draw that band
+        self._band = (int(SAFE_TOP * H), min(H, int((SAFE_BOTTOM + 0.05) * H)))
+        y0, y1 = self._band
+        self._fade = np.clip((np.arange(y0, y1, dtype=np.float32) - SAFE_TOP * H) / (0.035 * H), 0, 1)[:, None, None]
+        self._still = None                    # the finished thread, once nothing moves any more
 
     @staticmethod
     def _dot(r: float) -> np.ndarray:
@@ -132,18 +137,23 @@ class ChatThread:
     def draw(self, frame: np.ndarray, t: float) -> None:
         """Bubbles are drawn into their own layer, which fades out above the safe zone: old messages scroll away
         under a soft edge instead of running into Instagram's header."""
-        H, W = self.fmt.height, self.fmt.width
-        layer = np.zeros((H, W, 4), np.float32)
-        self._draw(layer, t)
-        top = SAFE_TOP * H
-        fade = np.clip((np.arange(H, dtype=np.float32) - top) / (0.035 * H), 0, 1)[:, None, None]
-        layer *= fade
-        frame *= 1.0 - layer[..., 3:4]
-        frame += layer[..., :3]
+        y0, y1 = self._band
+        still = t >= self.done + 0.45                 # every bubble has landed and the scroll has settled
+        if still and self._still is not None:
+            layer = self._still
+        else:
+            layer = np.zeros((y1 - y0, self.fmt.width, 4), np.float32)
+            self._draw(layer, t, -y0)
+            layer *= self._fade
+            if still:
+                self._still = layer
+        sub = frame[y0:y1]
+        sub *= 1.0 - layer[..., 3:4]
+        sub += layer[..., :3]
 
-    def _draw(self, frame: np.ndarray, t: float) -> None:
+    def _draw(self, frame: np.ndarray, t: float, oy: float = 0.0) -> None:
         H = self.fmt.height
-        dy = -self.scroll(t)
+        dy = -self.scroll(t) + oy
         for it in self.items:
             if it["typing"] is not None and it["typing"] <= t < it["show"]:
                 tb = self.typing_bubble

@@ -53,7 +53,12 @@ class DepthCamera:
         if move.focus_pull:
             sigma = move.focus_blur * out_h / cover
             self.blurred = cv2.GaussianBlur(src_u8, (0, 0), sigma)
-        gx, gy = np.meshgrid(np.arange(out_w, dtype=np.float32), np.arange(out_h, dtype=np.float32))
+        # the maps are smooth (depth is softened), so they are worked out on a half-size grid and scaled up.
+        # Grid point i sits at full-frame x = 2i + 0.5; one extra point on each side keeps the linear resize exact up
+        # to the frame's edge (it would otherwise clamp there), and the scaled-up map is cropped back to the frame.
+        w2, h2 = (out_w + 1) // 2 + 2, (out_h + 1) // 2 + 2
+        gx, gy = np.meshgrid(np.arange(-1, w2 - 1, dtype=np.float32) * 2 + 0.5,
+                             np.arange(-1, h2 - 1, dtype=np.float32) * 2 + 0.5)
         self.gx, self.gy = gx, gy
 
     def maps(self, m: np.ndarray, p: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -72,7 +77,13 @@ class DepthCamera:
                 qy = sy - (inv[1, 0] * ox + inv[1, 1] * oy)
                 d = cv2.remap(self.depth, qx, qy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
             sx, sy = qx, qy
-        return sx, sy, d
+        return self._full(sx), self._full(sy), self._full(d)
+
+    def _full(self, half: np.ndarray) -> np.ndarray:
+        """A half-grid map (with its one-point border) scaled up to the frame: padded point i lands at x = 2i - 2."""
+        h2, w2 = half.shape
+        big = cv2.resize(half, (2 * w2, 2 * h2), interpolation=cv2.INTER_LINEAR)
+        return np.ascontiguousarray(big[2:2 + self.H, 2:2 + self.W])
 
     def focus_weight(self, d_frame: np.ndarray, p: float) -> np.ndarray:
         """How much of the blurred copy to show (0 = sharp) at each pixel."""

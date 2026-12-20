@@ -7,6 +7,8 @@
     reelkit templates                                                         # T1 to T5: images and slots each needs
     reelkit build  --brief brief.json --script script.json [--out story.json] # a template filled in: a story.json
     reelkit write  --brief brief.json [--seed 3] [--out-dir dir]              # the director: writer + critic -> story
+    reelkit qa     --story story.json [--fix]                                 # check captions, safe zones, length, label
+    reelkit batch  --briefs a.json b.json ... --out-dir reels [--preview]     # director -> QA -> render, per brief
 
 For build, a brief is {"shop": {...}, "facts": {...}, "images": {role: path}}. For write, the director's brief lists
 photos with a line about each and lets the writer cast them: see reelkit/director/brief.py and
@@ -53,8 +55,29 @@ def main(argv=None) -> int:
     w.add_argument("--brief", required=True)
     w.add_argument("--seed", type=int, default=0, help="mock mode: which variation")
     w.add_argument("--out-dir", help="default: the brief's folder")
+    q = sub.add_parser("qa", help="check a story: captions on the product or unreadable, safe zones, length, AI label")
+    q.add_argument("--story", required=True)
+    q.add_argument("--fix", action="store_true", help="make the fixes QA can (move a caption, add a backing) and "
+                                                     "save the story as <name>.fixed.json")
+    bt = sub.add_parser("batch", help="director, QA and render for each brief; one folder and a summary")
+    bt.add_argument("--briefs", nargs="+", required=True)
+    bt.add_argument("--out-dir", required=True)
+    bt.add_argument("--preview", action="store_true")
+    bt.add_argument("--seed", type=int, default=0, help="mock mode: brief i uses seed + i")
     a = ap.parse_args(argv)
 
+    if a.cmd == "qa":
+        return _qa(a)
+    if a.cmd == "batch":
+        from . import batch
+        rows = batch.run([Path(b) for b in a.briefs], Path(a.out_dir), preview=a.preview, seed=a.seed)
+        for r in rows:
+            state = "ok  " if r["ok"] else "FAIL"
+            extra = f"{r.get('template')}  {r.get('duration')}s  rendered in {r.get('render_seconds')}s" \
+                if "mp4" in r else r.get("error", "")
+            print(f"{state} {r['name']}: {extra}")
+        print(f"{sum(r['ok'] for r in rows)} of {len(rows)} ok; summary in {Path(a.out_dir) / 'summary.json'}")
+        return 0 if all(r["ok"] for r in rows) else 1
     if a.cmd == "templates":
         from .templates import TEMPLATES
         for t in TEMPLATES.values():
@@ -184,3 +207,22 @@ def _write(a) -> int:
     for line in report["problems"] + report["notes"]:
         print("  ", line)
     return 0 if r.ok else 1
+
+
+def _qa(a) -> int:
+    from . import qa
+    from .director.schema import load
+    story, base = load(a.story)
+    if a.fix:
+        story, rep, fixed = qa.check_and_fix(story, base)
+        out = Path(a.story).with_suffix(".fixed.json")
+        out.write_text(story.model_dump_json(indent=2, exclude_defaults=True), encoding="utf-8")
+        for n in fixed:
+            print("fixed  ", n)
+        print("saved  ", out)
+    else:
+        rep = qa.check(story, base)
+    for f in rep.findings:
+        print("  ", f.line())
+    print(f"{'ok' if rep.ok else 'NOT OK'}  {rep.duration:.1f}s")
+    return 0 if rep.ok else 1

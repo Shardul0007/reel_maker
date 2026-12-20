@@ -82,6 +82,7 @@ class CaptionSpec(Strict):
     stroke: float = Field(0.0, ge=0.0, le=0.2)
     start: float = Field(0.2, ge=0.0)
     end: Optional[float] = None
+    scrim: float = Field(0.0, ge=0.0, le=0.8, description="soft dark backing; QA sets it when the picture is too bright")
 
     @model_validator(mode="after")
     def _drawable(self):
@@ -165,6 +166,8 @@ class TransitionSpec(Strict):
 class SceneSpec(Strict):
     id: Optional[str] = None
     kind: Literal["image", "brand", "panels", "end_card"] = "image"
+    subject: Optional[Literal["person", "product"]] = Field(
+        None, description="what the photo shows; set by templates. QA keeps captions off a person's head")
     image: Optional[str] = None
     background: Literal["sharp", "blur"] = "sharp"
     duration: float = Field(ge=0.8, le=6.0)

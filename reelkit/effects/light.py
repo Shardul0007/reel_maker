@@ -295,10 +295,12 @@ def gobo(frame: np.ndarray, ctx: Ctx, prm: GoboParams) -> None:
     shift = prm.drift * W / q * (ctx.p * 2 - 1 + sway)
     m = np.float32([[1, 0, -(pat.shape[1] - W / q) / 2 - shift], [0, 1, -4 + 2 * math.sin(2 * math.pi * 0.2 * ctx.t)]])
     small = cv2.warpAffine(pat, m, (W // q, H // q), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
-    a = cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR)[..., None] * prm.strength
     tint = np.array(compose.hex_rgb(prm.tint), np.float32)
     tint = tint / max(float(tint.max()), 1e-6)
-    frame *= (1.0 - a) + a * 0.25 * tint                           # shade keeps a little cool light, never flat black
+    # shade keeps a little cool light, never flat black: frame *= 1 - a * (1 - 0.25 * tint), built small, then scaled
+    factor = 1.0 - (small * prm.strength)[..., None] * (1.0 - 0.25 * tint)
+    factor = cv2.resize(factor.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+    cv2.multiply(frame, factor, dst=frame)
 
 
 # ------------------------------------------------------------------ light leak

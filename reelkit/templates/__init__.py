@@ -112,7 +112,7 @@ class _Ctx:
 
     def subject(self, role: str) -> tuple[float, tuple[float, float], float]:
         """(share of the image the cut-out covers, centre of its box, height of its box), as fractions."""
-        alpha = cutout.cutout(self.rgb(role), self.cache_dir / "cutouts")[..., 3]
+        alpha = cutout.full_mask(self.rgb(role), self.cache_dir / "cutouts")
         ys, xs = np.nonzero(alpha > 0.5)
         if len(ys) == 0:
             return 0.0, (0.5, 0.5), 0.0
@@ -127,7 +127,7 @@ class _Ctx:
     def details(self, role: str, n: int = 2) -> list[tuple[float, float]]:
         """Detail points, kept on the product when the product is a clear subject (not the whole frame)."""
         img = self.rgb(role)
-        alpha = cutout.cutout(img, self.cache_dir / "cutouts")[..., 3]
+        alpha = cutout.full_mask(img, self.cache_dir / "cutouts")
         cover = float((alpha > 0.5).mean())
         return detail_points(img, n, alpha if 0.1 < cover < 0.9 else None)
 
@@ -262,10 +262,10 @@ def _t4(c: _Ctx) -> list[dict]:
 def _t5(c: _Ctx) -> list[dict]:
     p1, p2 = c.details("product", 2)
     offer = c.by_slot["offer"]
-    badges = [{"kind": "offer", "text": offer.badge, "position": [0.74, 0.4], "start": 0.5}] if offer.badge else []
+    badges = [{"kind": "offer", "text": offer.badge, "position": [0.68, 0.4], "start": 0.5}] if offer.badge else []
     price = sorted(amounts(c.facts.prices[0])) if c.facts.prices else []
     if price:
-        badges.append({"kind": "price", "text": _rupees(price[0]), "position": [0.3, 0.7], "start": 0.9,
+        badges.append({"kind": "price", "text": _rupees(price[0]), "position": [0.3, 0.68], "start": 0.9,
                        "angle": 6.0})
     return [
         {"id": "hero", "image": c.images["product"], "background": "blur", "duration": 3.0, "grade": "festive",
@@ -319,6 +319,9 @@ TEMPLATES: dict[str, Template] = {t.id: t for t in (
 )}
 
 
+PERSON_ROLES = {"worn", "before", "after", "look1", "look2", "look3"}   # roles whose photo shows a person
+
+
 def build(script: Script, shop: ShopSpec, facts: OwnerFacts, images: dict[str, str], base: Path,
           cache_dir: Optional[Path] = None) -> Story:
     """The complete, validated story for a script. Raises ValueError (pydantic's ValidationError is one) when the
@@ -345,6 +348,12 @@ def build(script: Script, shop: ShopSpec, facts: OwnerFacts, images: dict[str, s
     if t.needs_offer and not facts.offers:
         raise ValueError(f"template {t.id} needs an offer from the owner (facts.offers is empty)")
     c = _Ctx(script, images, facts, Path(base), cache_dir)
+    scenes = t.builder(c)
+    role_of = {path: role for role, path in images.items()}
+    for s in scenes:                  # the role says what the photo shows: QA keeps captions off a person's head
+        role = role_of.get(s.get("image"))
+        if role is not None and s.get("kind", "image") == "image":
+            s["subject"] = "person" if role in PERSON_ROLES else "product"
     story = {"version": 1, "template": t.id, "shop": shop.model_dump(), "facts": facts.model_dump(),
-             "hook": script.hook, "scenes": t.builder(c), "post_caption": script.post_caption}
+             "hook": script.hook, "scenes": scenes, "post_caption": script.post_caption}
     return Story.model_validate(story)

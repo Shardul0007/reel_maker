@@ -37,16 +37,31 @@ def mask(rgb_u8: np.ndarray) -> np.ndarray:
     return np.clip(cv2.resize(a.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC), 0, 1)
 
 
-def cutout(rgb_u8: np.ndarray, cache_dir: Path) -> np.ndarray:
-    """Premultiplied RGBA float32 of the product, trimmed to its box (with a small margin). Cached on disk."""
+def _key(rgb_u8: np.ndarray) -> str:
+    return hashlib.sha256(rgb_u8.tobytes() + str(rgb_u8.shape).encode()).hexdigest()[:20]
+
+
+def full_mask(rgb_u8: np.ndarray, cache_dir: Path) -> np.ndarray:
+    """The subject's alpha (0..1) over the whole photo, the photo's size. Cached on disk as an 8-bit PNG."""
     cache_dir.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(rgb_u8.tobytes() + str(rgb_u8.shape).encode()).hexdigest()[:20]
-    path = cache_dir / f"{key}.png"
+    path = cache_dir / f"{_key(rgb_u8)}-mask.png"
+    if path.exists():
+        return cv2.imread(str(path), cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255.0
+    a = mask(rgb_u8)
+    a[a < 0.02] = 0                                       # no faint haze around the subject
+    cv2.imwrite(str(path), np.round(a * 255).astype(np.uint8))
+    return np.round(a * 255) / 255.0
+
+
+def cutout(rgb_u8: np.ndarray, cache_dir: Path) -> np.ndarray:
+    """Premultiplied RGBA float32 of the product, trimmed to its box (with a small margin). Cached on disk.
+    For where the subject is in the photo, use full_mask: this one is cropped."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / f"{_key(rgb_u8)}.png"
     if path.exists():
         rgba = cv2.cvtColor(cv2.imread(str(path), cv2.IMREAD_UNCHANGED), cv2.COLOR_BGRA2RGBA)
     else:
-        a = mask(rgb_u8)
-        a[a < 0.02] = 0                                   # no faint haze around the product
+        a = full_mask(rgb_u8, cache_dir)
         rgba = np.dstack([rgb_u8, np.round(a * 255).astype(np.uint8)])
         ys, xs = np.nonzero(rgba[..., 3] > 8)
         if len(xs) == 0:

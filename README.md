@@ -16,6 +16,8 @@ python -m reelkit effects                                               # every 
 python -m reelkit templates                                             # T1 to T5: the images and slots each needs
 python -m reelkit build --brief stories/t1_demo/brief.json --script stories/t1_demo/script.json   # -> story.json
 python -m reelkit write --brief stories/director_demo/brief.json --seed 4   # writer + critic -> story.json
+python -m reelkit qa --story stories/t1_demo/story.json [--fix]           # what a viewer would trip over
+python -m reelkit batch --briefs a.json b.json --out-dir reels [--preview]  # director -> QA -> render, each brief
 python -m pytest
 ```
 
@@ -85,6 +87,32 @@ the mock. Model: `REELKIT_GEMINI_MODEL`, default `gemini-3.1-flash-lite`. Settin
 The mock writer follows the same rules as the real one, with a seed for variety: ten seeds give ten valid, different
 reels across all five templates (tested).
 
+## QA and batch
+
+QA looks at what the reel actually shows: each caption is measured on the picture it is drawn over, at the moment it
+has landed. Errors (the reel should not go out as it is):
+
+| Check | What it catches |
+| --- | --- |
+| `covers_subject` | A caption on the product, or on a person's head (scenes the template marks as showing a person). The product's outline comes from the cut-out model. Only a warning when the subject fills the shot and no spot is plainer. |
+| `low_contrast` | A caption hard to read on the picture behind it: contrast of the text colour against the brightest tenth of what is behind the words (words on a highlight bar carry their own background). |
+| `outside_safe_zone` | A caption or badge under Instagram's buttons or header. |
+| `duration` | Not 10 to 15 seconds. |
+| `ai_label` | No end card, so no "AI-generated images" label. |
+
+QA fixes what it can on its own, never the words: a caption on the product moves to the spot in that shot that
+covers the least (the head counts three times), and a hard-to-read caption gets a soft dark backing. Then it checks
+again. Anything left goes back to the writer or the owner. `qa.render_checked()` does check, fix, render and writes
+`<reel>.qa.json`.
+
+`reelkit batch` runs director, QA and render for each brief and writes `<name>.mp4`, `.story.json` (as rendered),
+`.director.json`, `.qa.json` and a `summary.json`. A brief that cannot be made is reported, not rendered, and never
+stops the batch.
+
+Speed, 1080x1920, process pinned to 2 cores (`REELKIT_THREADS=2`), cached upscales: T1 35 s, T2 45 s, T3 40 s, T4
+37 s, T5 39 s for 11 to 12.6 s reels (measured 20 Dec 2026 on a desktop CPU; a cloud vCPU may be slower). Preview
+renders take 8 to 13 s.
+
 ## Layout
 
 ```
@@ -98,6 +126,7 @@ reelkit/
   text/       Skia text with HarfBuzz shaping (correct Hindi matras and conjuncts), shipped OFL fonts
   prep/       source fitting, BiRefNet cut-out, Depth Anything V2 Small depth, Real-ESRGAN x4plus upscale
   director/   story schema, brief, writer, critic, free checks, mock writer, the run loop, prompts
+  qa.py       QA checks and safe fixes;  batch.py  many briefs to checked reels
 stories/      hand-written example stories
 samples/      old Nano Banana images used for testing (no paid calls)
 tests/        unit tests and golden frames (refresh with REELKIT_UPDATE_GOLDEN=1 after an intended change)

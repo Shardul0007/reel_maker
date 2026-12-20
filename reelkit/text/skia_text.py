@@ -334,12 +334,43 @@ def draw(frame: np.ndarray, block: Block, origin: tuple[float, float], t: float,
         compose.place(frame, w.sprite, ox + w.x, oy + w.y, scale=scale, opacity=alpha * leave)
 
 
+def scrim_sprite(block: Block, strength: float) -> np.ndarray:
+    """A soft dark rounded backing a little larger than the block (premultiplied RGBA): keeps text readable on a
+    busy or bright picture without a hard box."""
+    pad = 0.35 * block.size_px
+    w, h = int(block.width + 2 * pad), int(block.height + 2 * pad)
+    blur = pad * 0.5
+    m = int(blur * 2.5) + 1
+    a = np.zeros((h + 2 * m, w + 2 * m), np.float32)
+    cv2.rectangle(a, (m + int(pad * 0.4), m + int(pad * 0.4)), (m + w - int(pad * 0.4), m + h - int(pad * 0.4)), 1.0, -1)
+    a = cv2.GaussianBlur(a, (0, 0), blur) * strength
+    out = np.zeros((*a.shape, 4), np.float32)
+    out[..., 3] = a                                    # black: premultiplied colour stays 0
+    return out
+
+
 @dataclass
 class Caption:
     """A laid-out caption ready to draw: what the timeline keeps per scene."""
     block: Block
     origin: tuple[float, float]
     anim: Animation = field(default_factory=Animation)
+    scrim: float = 0.0                 # 0 = none; set by QA when the picture behind is too bright or busy
+    _scrim: Optional[np.ndarray] = field(default=None, repr=False)
+
+    def box(self) -> tuple[float, float, float, float]:
+        """(x0, y0, x1, y1) of the text in frame pixels."""
+        x, y = self.origin
+        return x, y, x + self.block.width, y + self.block.height
 
     def draw(self, frame: np.ndarray, t: float, scene_end: float) -> None:
+        if self.scrim > 0:
+            end = self.anim.end if self.anim.end is not None else scene_end
+            a = min(ease("out_quad", (t - self.anim.start) / 0.3),
+                    1.0 - ease("in_quad", (t - (end - self.anim.out)) / max(self.anim.out, 1e-3)))
+            if a > 0:
+                if self._scrim is None:
+                    self._scrim = scrim_sprite(self.block, self.scrim)
+                x0, y0, x1, y1 = self.box()
+                compose.place(frame, self._scrim, (x0 + x1) / 2, (y0 + y1) / 2, opacity=a)
         draw(frame, self.block, self.origin, t, self.anim, scene_end)

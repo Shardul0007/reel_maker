@@ -96,7 +96,7 @@ class PreparedScene:
             block = st.layout(c.text, style, fmt, accents=c.accents,
                               accent_mode="bar" if c.animation == "slide_up" else "color")
             self.captions.append(st.Caption(block, st.anchor(block, fmt, c.position),
-                                            st.Animation(style=c.animation, start=c.start, end=c.end)))
+                                            st.Animation(style=c.animation, start=c.start, end=c.end), scrim=c.scrim))
         self.chat = None
         if spec.chat:
             self.chat = ChatThread([Message(m.text, m.side) for m in spec.chat.messages], fmt, spec.chat.start,
@@ -117,6 +117,20 @@ class PreparedScene:
 
     def frame(self, t: float, p_cam: float) -> np.ndarray:
         """The scene at scene time t (seconds; may be outside [0, duration] during transitions)."""
+        frame, _, _ = self.picture(t, p_cam)
+        if self.chat is not None:
+            self.chat.draw(frame, t)
+        for cap in self.captions:
+            cap.draw(frame, t, self.spec.duration)
+        for b in self.badges:
+            b.draw(frame, t, self.spec.duration)
+        if self.endcard is not None:
+            self.endcard.draw(frame, t, self.spec.duration)
+        return frame                                   # clipped once per output frame, in frame_at
+
+    def picture(self, t: float, p_cam: float):
+        """The scene without its words (no captions, chat, badges or end card): (frame, camera matrix or None,
+        product matrix or None). QA reads it to see what a caption sits on."""
         W, H = self.fmt.size
         if self.src is not None:
             m = camera.matrix(self.move, self.src.shape[1], self.src.shape[0], W, H, p_cam)
@@ -136,15 +150,7 @@ class PreparedScene:
                            product_m=pm, cache=self.cache)
         for eff, prm in self.effects:
             eff.fn(frame, ctx, prm)
-        if self.chat is not None:
-            self.chat.draw(frame, t)
-        for cap in self.captions:
-            cap.draw(frame, t, self.spec.duration)
-        for b in self.badges:
-            b.draw(frame, t, self.spec.duration)
-        if self.endcard is not None:
-            self.endcard.draw(frame, t, self.spec.duration)
-        return np.clip(frame, 0.0, 1.0, out=frame)
+        return frame, m, pm
 
 
 def brand_background(colour: np.ndarray, W: int, H: int) -> np.ndarray:
@@ -184,13 +190,20 @@ class Timeline:
         self.d_in = [0.0] + [s.transition_in.duration if s.transition_in.name != "cut" else 0.0
                              for s in story.scenes[1:]]
 
-    def _scene_frame(self, i: int, t: float) -> np.ndarray:
-        start = self.starts[i]
+    def camera_progress(self, i: int, t: float) -> float:
+        """Scene i's camera progress at reel time t (its move spans the time it is on screen, transitions too)."""
         d_out = self.d_in[i + 1] if i + 1 < len(self.scenes) else 0.0
-        vis0, vis1 = start - self.d_in[i] / 2, self.starts[i + 1] + d_out / 2
-        return self.scenes[i].frame(t - start, (t - vis0) / (vis1 - vis0))
+        vis0, vis1 = self.starts[i] - self.d_in[i] / 2, self.starts[i + 1] + d_out / 2
+        return (t - vis0) / (vis1 - vis0)
+
+    def _scene_frame(self, i: int, t: float) -> np.ndarray:
+        return self.scenes[i].frame(t - self.starts[i], self.camera_progress(i, t))
 
     def frame_at(self, t: float) -> np.ndarray:
+        frame = self._frame_at(t)
+        return np.clip(frame, 0.0, 1.0, out=frame)
+
+    def _frame_at(self, t: float) -> np.ndarray:
         i = int(np.searchsorted(self.starts, t, side="right") - 1)
         i = min(max(i, 0), len(self.scenes) - 1)
         if i + 1 < len(self.scenes) and self.d_in[i + 1] > 0 and t >= self.starts[i + 1] - self.d_in[i + 1] / 2:
