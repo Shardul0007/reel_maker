@@ -232,7 +232,7 @@ class ShopSpec(Strict):
     brand_color: str = "#7A1F2B"
 
 
-AMOUNT = re.compile(r"(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:%|percent|/-|rupees?|off)",
+AMOUNT = re.compile(r"(?:₹|\brs\.?|\binr\b)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent|/-|rupees?|off)",
                     re.IGNORECASE)
 
 

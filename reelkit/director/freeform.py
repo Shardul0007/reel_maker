@@ -148,7 +148,8 @@ def build(out: FreeformOutput, shop: ShopSpec, facts: OwnerFacts, brief: Brief, 
         start = 0.3
         if k == 0 and not out.chat:                  # no chat: the hook always opens the reel, on the first shot
             hook_end = round(min(1.8, 0.55 * s.duration), 2) if caption else None
-            captions.append({"text": out.hook, "position": "top", "start": 0.15, "end": hook_end})
+            hook_at = s.position if scene["subject"] == "person" else "top"     # a face is usually at the top
+            captions.append({"text": out.hook, "position": hook_at, "start": 0.15, "end": hook_end})
             start = (hook_end or 0) + 0.1
         if caption:
             captions.append({"text": caption, "accents": accents, "position": s.position, "start": round(start, 2)})

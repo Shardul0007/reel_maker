@@ -103,6 +103,12 @@ def test_amounts_are_read_in_the_usual_ways():
     assert amounts("Diwali 2026 collection, 3 din") == set()
 
 
+def test_words_ending_in_rs_or_inr_are_not_prices():
+    assert amounts("Swarnika Jewellers, Paschim Vihar") == set()
+    assert amounts("Tailors, Ladies Corners. Message us") == set()
+    assert amounts("Cinra, 20 colours") == set()
+
+
 def test_a_price_the_owner_did_not_give_is_refused(raw):
     msg = _bad(raw, lambda r: r["scenes"][1]["captions"][0].update(text="Haath ki zari, sirf ₹1,499"))
     assert "1499" in msg and "owner" in msg

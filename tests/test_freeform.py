@@ -120,3 +120,20 @@ def test_the_hook_always_opens_the_reel_even_when_the_first_shot_has_a_caption(t
     assert [c.text for c in first] == ["Diwali pe kya pehnu?", "Naya design aaya"]
     assert first[0].end is not None and first[1].start >= first[0].end
     assert checks.hook_time(story) <= checks.HOOK_BY
+
+
+def test_on_a_person_the_hook_goes_where_the_shot_puts_its_caption_not_over_the_face(tmp_path):
+    b = brief(ONE, WORN)
+    o = freeform.FreeformOutput.model_validate(out([shot(id="a", photo=1, position="lower", duration=3.0),
+                                                    shot(id="b", duration=3.0), shot(id="c", duration=3.0),
+                                                    shot(id="d", duration=2.5)]))
+    first = freeform.build(o, b.shop, b.facts, b, {}).scenes[0].captions
+    assert [(c.text, c.position) for c in first] == [("Diwali pe kya pehnu?", "lower")]
+
+
+def test_on_a_product_the_hook_stays_at_the_top(tmp_path):
+    b = brief(ONE)
+    o = freeform.FreeformOutput.model_validate(out([shot(id="a", position="lower", duration=3.0),
+                                                    shot(id="b", duration=3.0), shot(id="c", duration=3.0),
+                                                    shot(id="d", duration=2.5)]))
+    assert freeform.build(o, b.shop, b.facts, b, {}).scenes[0].captions[0].position == "top"
