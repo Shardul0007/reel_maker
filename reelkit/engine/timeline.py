@@ -1,0 +1,154 @@
+"""The timeline: prepares every scene once, then renders frame by frame at 30 fps into the FFmpeg pipe.
+
+Scene i starts at the sum of the earlier durations, so captions keep the times the writer gave them. A transition
+into scene i is centred on its start: for d seconds both scenes render and are mixed. The camera of a scene moves over
+the whole time the scene is on screen (its transitions included), so motion never stalls during a mix.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+import cv2
+import numpy as np
+
+from ..director.schema import SceneSpec, Story
+from ..effects import light, registry
+from ..effects.endcard import EndCard
+from ..effects.product import ProductLayer
+from ..effects.transitions import TRANSITIONS
+from ..prep import cutout, source
+from ..text import skia_text as st
+from . import camera, compose
+from .encode import Writer
+from .format import FINAL, PREVIEW, Format
+
+
+class PreparedScene:
+    def __init__(self, spec: SceneSpec, story: Story, fmt: Format, base: Path, index: int, cache_dir: Path,
+                 fallback_image: Optional[str]):
+        self.spec, self.fmt, self.index = spec, fmt, index
+        W, H = fmt.size
+        self.move = camera.Move(spec.camera.move, spec.camera.amount, tuple(spec.camera.focus), spec.camera.ease)
+        image = spec.image or fallback_image
+        self.src = None
+        if image:
+            rgb = light.grade(source.load_rgb(base / image), spec.grade)
+            if spec.background == "blur" or spec.kind == "end_card":
+                rgb = source.blurred_background(rgb, W, H, darken=0.45 if spec.kind == "end_card" else 0.25)
+            self.src = source.fit_for_camera(rgb, W, H, 1 + spec.camera.amount)
+        self.image_f = compose.to_float(self.src) if self.src is not None else None
+        self.bg = np.array(compose.hex_rgb(story.shop.brand_color), np.float32)
+        self.product = None
+        if spec.product:
+            cut = cutout.cutout(source.load_rgb(base / spec.product.image), cache_dir / "cutouts")
+            k = spec.product.height * H / cut.shape[0]               # keep the cut-out near the size it is drawn at
+            if k < 0.9:
+                cut = cv2.resize(cut, (max(1, int(cut.shape[1] * k * 1.1)), max(1, int(cut.shape[0] * k * 1.1))),
+                                 interpolation=cv2.INTER_AREA)
+            p = spec.product
+            self.product = ProductLayer(cut, tuple(p.center), p.height, p.enter, p.float_amount, shadow=p.shadow)
+        self.captions = []
+        for c in spec.captions:
+            style = st.TextStyle(family=c.font, size=c.size, color=c.color, accent_color=c.accent_color,
+                                 stroke=c.stroke)
+            block = st.layout(c.text, style, fmt, accents=c.accents)
+            self.captions.append(st.Caption(block, st.anchor(block, fmt, c.position),
+                                            st.Animation(style=c.animation, start=c.start, end=c.end)))
+        self.effects = [(registry.get(e.name), registry.get(e.name).params(**e.params)) for e in spec.effects]
+        self.endcard = None
+        if spec.kind == "end_card":
+            s = story.shop
+            self.endcard = EndCard(fmt, s.name, s.area, s.name_local, s.whatsapp,
+                                   (base / s.logo) if s.logo else None, title=spec.title)
+        self.cache: dict = {}
+
+    def frame(self, t: float, p_cam: float) -> np.ndarray:
+        """The scene at scene time t (seconds; may be outside [0, duration] during transitions)."""
+        W, H = self.fmt.size
+        if self.src is not None:
+            m = camera.matrix(self.move, self.src.shape[1], self.src.shape[0], W, H, p_cam)
+            frame = compose.to_float(camera.warp(self.src, m, W, H))
+        else:
+            m = None
+            frame = np.empty((H, W, 3), np.float32)
+            frame[:] = self.bg * 0.6
+        tt = max(t, 0.0)
+        pm = self.product.draw(frame, tt) if self.product is not None else None
+        ctx = registry.Ctx(t=tt, duration=self.spec.duration, fmt=self.fmt, seed=1000 + 17 * self.index,
+                           image=self.image_f, image_m=m, product=self.product.cut if self.product else None,
+                           product_m=pm, cache=self.cache)
+        for eff, prm in self.effects:
+            eff.fn(frame, ctx, prm)
+        for cap in self.captions:
+            cap.draw(frame, t, self.spec.duration)
+        if self.endcard is not None:
+            self.endcard.draw(frame, t, self.spec.duration)
+        return np.clip(frame, 0.0, 1.0, out=frame)
+
+
+@dataclass
+class RenderResult:
+    path: Optional[Path]
+    frames: int
+    seconds: float
+    duration_s: float
+    fmt: Format
+
+
+class Timeline:
+    def __init__(self, story: Story, base: Path, fmt: Format = FINAL, cache_dir: Optional[Path] = None):
+        self.story, self.fmt = story, fmt
+        cache_dir = cache_dir or base / ".cache"
+        last_image = None
+        self.scenes = []
+        for i, s in enumerate(story.scenes):
+            self.scenes.append(PreparedScene(s, story, fmt, base, i, cache_dir, fallback_image=last_image))
+            last_image = s.image or last_image
+        self.starts = np.cumsum([0.0] + [s.duration for s in story.scenes])
+        self.total = float(self.starts[-1])
+        self.d_in = [0.0] + [s.transition_in.duration if s.transition_in.name != "cut" else 0.0
+                             for s in story.scenes[1:]]
+
+    def _scene_frame(self, i: int, t: float) -> np.ndarray:
+        start = self.starts[i]
+        d_out = self.d_in[i + 1] if i + 1 < len(self.scenes) else 0.0
+        vis0, vis1 = start - self.d_in[i] / 2, self.starts[i + 1] + d_out / 2
+        return self.scenes[i].frame(t - start, (t - vis0) / (vis1 - vis0))
+
+    def frame_at(self, t: float) -> np.ndarray:
+        i = int(np.searchsorted(self.starts, t, side="right") - 1)
+        i = min(max(i, 0), len(self.scenes) - 1)
+        if i + 1 < len(self.scenes) and self.d_in[i + 1] > 0 and t >= self.starts[i + 1] - self.d_in[i + 1] / 2:
+            j = i + 1
+        elif i > 0 and self.d_in[i] > 0 and t < self.starts[i] + self.d_in[i] / 2:
+            j = i
+        else:
+            return self._scene_frame(i, t)
+        d = self.d_in[j]
+        p = (t - (self.starts[j] - d / 2)) / d
+        spec = self.story.scenes[j].transition_in
+        return TRANSITIONS[spec.name](self._scene_frame(j - 1, t), self._scene_frame(j, t), p)
+
+    @property
+    def frame_count(self) -> int:
+        return int(round(self.total * self.fmt.fps))
+
+    def render(self, out: Path, music: Optional[Path] = None) -> RenderResult:
+        t0 = time.time()
+        n = self.frame_count
+        with Writer(out, self.fmt.width, self.fmt.height, self.fmt.fps, music=music, total_s=self.total) as w:
+            for k in range(n):
+                w.write(compose.to_u8(self.frame_at(k / self.fmt.fps)))
+        return RenderResult(out, n, time.time() - t0, n / self.fmt.fps, self.fmt)
+
+
+def render(story_path, out: Path, preview: bool = False, cache_dir: Optional[Path] = None) -> RenderResult:
+    """Render a story.json to an MP4. preview: 540x960, for judging changes quickly."""
+    from ..director.schema import load
+    story, base = load(story_path)
+    tl = Timeline(story, base, PREVIEW if preview else FINAL, cache_dir)
+    music = (base / story.music) if story.music else None
+    return tl.render(Path(out), music)

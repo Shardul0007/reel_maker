@@ -1,0 +1,179 @@
+"""story.json: what the writer (Gemini, milestone 5) produces and the renderer consumes. Pydantic checks every field
+before anything renders: unknown effects, linear motion, characters a font cannot draw and impossible timings are
+refused with a clear message instead of a broken reel.
+
+Paths (images, logo, music) are relative to the story file's folder.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Literal, Optional, Union
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from ..effects import registry
+from ..effects.light import GRADES
+from ..effects.transitions import TRANSITIONS
+from ..engine.camera import MOVES
+from ..engine.easing import MONOTONIC
+from ..text import fonts
+from ..text.skia_text import POSITIONS
+
+Fraction = float
+Point = tuple[Fraction, Fraction]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+def _in_unit(p: Point) -> Point:
+    if not all(0.0 <= v <= 1.0 for v in p):
+        raise ValueError(f"point {p} must be fractions in [0, 1]")
+    return p
+
+
+class CameraSpec(Strict):
+    move: Literal[MOVES] = "push_in"  # type: ignore[valid-type]
+    amount: float = Field(0.12, ge=0.0, le=0.35)
+    focus: Point = (0.5, 0.5)
+    ease: str = "in_out_sine"
+
+    _focus = field_validator("focus")(lambda cls, v: _in_unit(v))
+
+    @field_validator("ease")
+    @classmethod
+    def _smooth(cls, v: str) -> str:
+        if v not in MONOTONIC or "linear" in v:
+            raise ValueError(f"camera ease {v!r} not allowed; use one of {MONOTONIC}")
+        return v
+
+
+class EffectUse(Strict):
+    name: str
+    params: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _known(self):
+        try:
+            eff = registry.get(self.name)
+        except KeyError:
+            raise ValueError(f"unknown effect {self.name!r}; known: {registry.names()}") from None
+        self.params = eff.params(**self.params).model_dump()
+        return self
+
+
+class CaptionSpec(Strict):
+    text: str = Field(min_length=1, max_length=140)
+    animation: Literal["word_pop", "fade"] = "word_pop"
+    position: Union[Literal["top", "upper", "center", "lower"], Point] = "lower"
+    accents: list[str] = Field(default_factory=list)
+    size: float = Field(0.055, ge=0.02, le=0.10)
+    font: Literal[fonts.FAMILIES] = "Baloo 2"  # type: ignore[valid-type]
+    color: str = "#FFFFFF"
+    accent_color: str = "#FFD23F"
+    stroke: float = Field(0.0, ge=0.0, le=0.2)
+    start: float = Field(0.2, ge=0.0)
+    end: Optional[float] = None
+
+    @model_validator(mode="after")
+    def _drawable(self):
+        missing = fonts.missing_glyphs(self.text, self.font)
+        if missing:
+            raise ValueError(f"font {self.font!r} cannot draw {missing} in {self.text!r}")
+        low = self.text.lower()
+        for a in self.accents:
+            if a.lower() not in low:
+                raise ValueError(f"accent {a!r} is not in the caption {self.text!r}")
+        if self.end is not None and self.end <= self.start:
+            raise ValueError("caption end must be after its start")
+        return self
+
+
+assert set(POSITIONS) == {"top", "upper", "center", "lower"}
+
+
+class ProductSpec(Strict):
+    image: str
+    center: Point = (0.5, 0.56)
+    height: float = Field(0.52, ge=0.15, le=0.85)
+    shadow: float = Field(0.5, ge=0.0, le=1.0)
+    float_amount: float = Field(0.008, ge=0.0, le=0.03)
+    enter: float = Field(0.6, ge=0.0, le=2.0)
+
+    _center = field_validator("center")(lambda cls, v: _in_unit(v))
+
+
+class TransitionSpec(Strict):
+    name: Literal[tuple(TRANSITIONS)] = "zoom_crossfade_flash"  # type: ignore[valid-type]
+    duration: float = Field(0.4, ge=0.0, le=1.0)
+
+
+class SceneSpec(Strict):
+    id: Optional[str] = None
+    kind: Literal["image", "end_card"] = "image"
+    image: Optional[str] = None
+    background: Literal["sharp", "blur"] = "sharp"
+    duration: float = Field(ge=0.8, le=6.0)
+    camera: CameraSpec = Field(default_factory=CameraSpec)
+    effects: list[EffectUse] = Field(default_factory=list)
+    captions: list[CaptionSpec] = Field(default_factory=list)
+    product: Optional[ProductSpec] = None
+    transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
+    grade: str = "warm_luxury"
+    title: Optional[str] = Field(None, max_length=60, description="end card: a short line above the shop name")
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if self.kind == "image" and not self.image:
+            raise ValueError("an image scene needs an image")
+        if self.grade not in GRADES:
+            raise ValueError(f"unknown grade {self.grade!r}; known: {sorted(GRADES)}")
+        for c in self.captions:
+            if c.start >= self.duration:
+                raise ValueError(f"caption {c.text!r} starts after the scene ends")
+        return self
+
+
+class ShopSpec(Strict):
+    name: str = Field(min_length=1, max_length=40)
+    name_local: Optional[str] = Field(None, max_length=40)
+    area: Optional[str] = Field(None, max_length=50)
+    whatsapp: Optional[str] = Field(None, max_length=20)
+    logo: Optional[str] = None
+    brand_color: str = "#7A1F2B"
+
+
+class Story(Strict):
+    version: Literal[1] = 1
+    template: Optional[str] = None
+    shop: ShopSpec
+    hook: str = Field(min_length=1, max_length=90)
+    scenes: list[SceneSpec] = Field(min_length=2, max_length=10)
+    post_caption: str = Field("", max_length=2200)
+    music: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _timing(self):
+        ends = [i for i, s in enumerate(self.scenes) if s.kind == "end_card"]
+        if ends and ends != [len(self.scenes) - 1]:
+            raise ValueError("the end card must be the last scene, and only once")
+        total = self.total
+        if not 4.0 <= total <= 20.0:
+            raise ValueError(f"reel is {total:.1f}s; keep it between 4 and 20 s")
+        for prev, cur in zip(self.scenes, self.scenes[1:]):
+            d = cur.transition_in.duration
+            if d > min(prev.duration, cur.duration):
+                raise ValueError(f"a {d}s transition is longer than the scene next to it")
+        return self
+
+    @property
+    def total(self) -> float:
+        return sum(s.duration for s in self.scenes)
+
+
+def load(path: Union[str, Path]) -> tuple[Story, Path]:
+    """The story and the folder its paths are relative to."""
+    path = Path(path)
+    return Story.model_validate(json.loads(path.read_text(encoding="utf-8"))), path.resolve().parent
