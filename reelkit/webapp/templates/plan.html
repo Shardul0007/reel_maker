@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% set pl = p.plan.plan if p.plan else None %}
+{% block main %}
+<h1>The plan</h1>
+<div class="row">
+  <button id="ask" class="primary">{{ "Ask the director again" if pl else "Ask the director" }}</button>
+  <span class="quiet">The director is {{ modes.director }}: nothing here costs money. Asking again gives a different plan.</span>
+</div>
+{% if pl %}
+<form id="plan" class="panel">
+  <p class="quiet">Version {{ p.plan_version }} · {{ "free-form" if p.plan.template == "F" else "template " ~ p.plan.template }}{% if pl.why %} · {{ pl.why }}{% endif %}</p>
+  <label>Hook (the first words on screen)<input data-path="hook" maxlength="70" value="{{ pl.hook }}"></label>
+  {% for m in pl.chat %}
+  <label>Chat reply {{ loop.index }} ({{ "friend" if m.side == "in" else "answer" }})<input data-path="chat.{{ loop.index0 }}.text" maxlength="60" value="{{ m.text }}"></label>
+  {% endfor %}
+  {% if p.plan.template == "F" %}
+  <table class="shots">
+    <thead><tr><th>Shot</th><th>Picture</th><th>Caption</th><th>Seconds</th><th>Camera</th><th>Into it</th></tr></thead>
+    <tbody>
+    {% for s in pl.shots %}{% set i = loop.index0 %}
+    <tr>
+      <td><strong>{{ s.id }}</strong><br><span class="quiet">{{ s.purpose }}</span></td>
+      <td>{% if s.photo is not none %}<img src="{{ p.photos[s.photo].url }}" alt="photo {{ s.photo }}">{% else %}<span class="new">New picture</span><br><span class="quiet">{{ s.make }}</span>{% endif %}
+        {% if s.cuts %}<br><span class="quiet">{{ s.cuts|length }} closer cut{{ "s" if s.cuts|length > 1 }}</span>{% endif %}</td>
+      <td><input data-path="shots.{{ i }}.caption" maxlength="48" value="{{ s.caption or '' }}" placeholder="(no words)"></td>
+      <td><input data-path="shots.{{ i }}.duration" data-number type="number" min="1.2" max="4" step="0.1" value="{{ s.duration }}"></td>
+      <td><select data-path="shots.{{ i }}.move">{% for m in moves %}<option {% if m == s.move %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></td>
+      <td><select data-path="shots.{{ i }}.transition">{% for t in transitions %}<option {% if t == s.transition %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></td>
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {% for s in pl.scenes %}
+  <label>{{ s.slot }}{% if s.badge %} (badge: {{ s.badge }}){% endif %}<input data-path="scenes.{{ loop.index0 }}.caption" maxlength="80" value="{{ s.caption }}"></label>
+  {% endfor %}
+  {% endif %}
+  <label>End card line<input data-path="end_title" maxlength="40" value="{{ pl.end_title or '' }}"></label>
+  <label>Post caption (under the reel)<textarea data-path="post_caption" rows="3" maxlength="2200">{{ pl.post_caption }}</textarea></label>
+  <details><summary>Edit everything (JSON)</summary>
+    <textarea id="json" class="code" rows="18">{{ p.plan | tojson(indent=1) }}</textarea>
+    <p class="quiet">Saved with the same checks. Leave it alone to save only the fields above.</p></details>
+  <div class="row"><button class="primary">Save changes</button>
+    <a class="button" href="/projects/{{ pid }}/pictures">Next: pictures</a></div>
+</form>
+{% else %}
+<p class="panel quiet">No plan yet. Fill in the brief and add photos, then ask the director.</p>
+{% endif %}
+{% endblock %}
+{% block script %}<script>
+const PLAN = {{ (p.plan or {}) | tojson }};
+document.querySelector("#ask").addEventListener("click", async e => {
+  e.target.disabled = true; say("The director is planning...");
+  try { await api("POST", `/api/projects/${PID}/plan`); location.reload(); } finally { e.target.disabled = false; }
+});
+form("#plan", async f => {
+  const json = document.querySelector("#json");
+  let plan = structuredClone(PLAN);
+  if (json.value !== json.defaultValue) plan = JSON.parse(json.value);   // edited by hand: use it whole
+  else f.querySelectorAll("[data-path]").forEach(el => {
+    const keys = el.dataset.path.split("."); let o = plan.plan;
+    keys.slice(0, -1).forEach(k => o = o[k]);
+    let v = el.dataset.number !== undefined ? parseFloat(el.value) : el.value.trim();
+    o[keys.at(-1)] = (v === "" && /caption|end_title/.test(keys.at(-1)) && keys[0] !== "post_caption") ? null : v;
+  });
+  await api("PUT", `/api/projects/${PID}/plan`, {plan, base_version: VERSION});
+  location.reload();
+});
+</script>{% endblock %}

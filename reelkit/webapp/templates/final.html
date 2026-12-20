@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% set r = p.job.result if p.job and p.job.result else None %}
+{% block main %}
+<h1>The reel</h1>
+<div class="row">
+  <button data-render="preview" class="primary">Render a preview (540×960, quick)</button>
+  <button data-render="final">Render the final reel (1080×1920)</button>
+  <span id="state" class="quiet">{% if p.job %}{{ p.job.state }}{% endif %}</span>
+</div>
+<div class="two">
+  <div class="panel">{% if r and r.video %}<video id="video" controls playsinline src="{{ r.video }}"></video>{% else %}<p class="quiet">No render yet.</p>{% endif %}</div>
+  <div class="panel" id="result">
+    {% if p.job and p.job.error %}<p class="note bad">{{ p.job.error }}</p>{% endif %}
+    {% if r %}
+      <p class="note {{ 'ok' if r.ok else 'bad' }}">{{ "Ready to post." if r.ok else "Not finished yet:" }}</p>
+      {% if r.problems %}<ul>{% for x in r.problems %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      <p>{{ r.quality }} · {{ r.duration }} s · rendered in {{ r.render_seconds }} s · paid pictures {{ r.paid_calls }} · ₹{{ r.cost_inr }}</p>
+      {% if r.notes %}<details><summary>Notes ({{ r.notes|length }})</summary><ul>{% for x in r.notes %}<li>{{ x }}</li>{% endfor %}</ul></details>{% endif %}
+      {% if r.video %}<a class="button" href="{{ r.video }}" download="reel.mp4">Download</a>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block script %}<script>
+const JOB = {{ (p.job.id if p.job and p.job.state in ("queued", "running") else none) | tojson }};
+async function watch(id) {
+  document.querySelectorAll("[data-render]").forEach(b => b.disabled = true);
+  for (;;) {
+    const j = await api("GET", `/api/jobs/${id}`);
+    document.querySelector("#state").textContent = j.state === "running" ? "rendering..." : j.state;
+    if (j.state === "done" || j.state === "failed") { location.reload(); return; }
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+document.querySelectorAll("[data-render]").forEach(b => b.addEventListener("click", async () => {
+  const j = await api("POST", `/api/projects/${PID}/render?quality=${b.dataset.render}`); watch(j.job); }));
+if (JOB) watch(JOB);
+</script>{% endblock %}

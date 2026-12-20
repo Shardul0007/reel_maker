@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Reels{% endblock %}
+{% block main %}
+<h1>Reels</h1>
+<form id="new" class="panel row">
+  <label class="grow">New reel<input name="name" maxlength="80" placeholder="e.g. Diwali blouse" required></label>
+  <button class="primary">Start</button>
+</form>
+<ul class="projects">
+  {% for x in projects %}
+  <li><a href="/projects/{{ x.id }}/{{ 'plan' if x.plan else 'brief' }}">
+    <strong>{{ x.name }}</strong>
+    <span>{{ x.brief.product if x.brief else "no brief yet" }}</span>
+    <span>{{ "planned" if x.plan else "" }}</span>
+  </a></li>
+  {% else %}
+  <li class="quiet">No reels yet.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
+{% block script %}<script>
+form("#new", async f => { const p = await api("POST", "/api/projects", {name: f.name.value}); location = `/projects/${p.id}/brief`; });
+</script>{% endblock %}

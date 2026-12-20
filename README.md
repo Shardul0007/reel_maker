@@ -142,6 +142,39 @@ A staged picture must keep the product's design, which a Gemini look on the free
 tried and could not tell the plain blouse from the zari one. If the design changed, the image is made once more
 with the differences named, then flagged if it is still wrong.
 
+**Free-form reels (template F)**
+
+With `template="F"` (or `reelkit reel --template F`) the director plans every shot instead of filling a template:
+3 to 8 shots, each one of the owner's photos or a new picture made from the product photo, with its camera move,
+up to two cuts to closer views of the same picture, the transition into it, a caption and one effect. The reel
+always opens on the hook (a chat, or the first shot's top caption) and ends on the end card; the schema keeps it
+between 10 and 15 seconds. The same free checks, critic and QA apply. Ported from the partner's director.
+
+**Hand-made pictures (free)**
+
+`render_reel(..., frames_dir=...)` or `--frames-dir`: no image model is called. `shots.json` lists each picture
+the reel needs, with the prompt to paste in the Gemini app and the photo to attach. Save each one as
+`<frames_dir>/<role>.png`. A missing one gets a stand-in so the reel previews, and the result is not ok until all
+are there.
+
+**Plan first, render later**
+
+`plan_only=True` stops after the director and writes `plan.json` and `shots.json`, paying for nothing. Pass a saved
+plan back as `plan=` (the owner may have edited its words) and the director is skipped. The plan still goes
+through the same free checks, so an edit that adds a price, claim or brand the owner did not give never renders.
+
+## Web app
+
+```powershell
+python -m reelkit.webapp
+```
+
+Then open http://127.0.0.1:8000. It has four steps: brief and photos, the director's plan (edit the words, ask
+again for another plan), the pictures to make by hand (copy the prompt, upload the result), and preview or final
+renders, which run in the background. Projects live in `./projects` (or `REELKIT_PROJECTS`). It is local only: it
+listens on 127.0.0.1, answers only to localhost, and refuses posts from other sites. The browser never calls a
+model. Ported from the partner's `reelkit_webapp`; needs the web lines in `requirements.txt`.
+
 ## Layout
 
 ```

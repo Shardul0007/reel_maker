@@ -135,7 +135,7 @@ def build(out: FreeformOutput, shop: ShopSpec, facts: OwnerFacts, brief: Brief, 
                 cover = float((alpha > 0.5).mean())
                 focus = detail_points(rgb, 1, alpha if 0.1 < cover < 0.9 else None)[0]
             cuts.append({"at": c.at, "zoom": c.zoom, "focus": list(focus), "move": "push_in", "amount": 0.06})
-        caption = s.caption or (out.hook if k == 0 and not out.chat else None)
+        caption = s.caption
         accents = [a for a in s.accents if caption and a.lower() in caption.lower()]
         pan = s.move in ("pan_left", "pan_right", "tilt_up", "tilt_down")
         scene = {"id": s.id, "image": image, "duration": s.duration,
@@ -144,10 +144,16 @@ def build(out: FreeformOutput, shop: ShopSpec, facts: OwnerFacts, brief: Brief, 
                             "ease": "ramp" if cuts else "in_out_sine", "handheld": 0.3},
                  "cuts": cuts,
                  "transition_in": {"name": s.transition, "duration": 0.0 if s.transition == "cut" else 0.4}}
+        captions = []
+        start = 0.3
+        if k == 0 and not out.chat:                  # no chat: the hook always opens the reel, on the first shot
+            hook_end = round(min(1.8, 0.55 * s.duration), 2) if caption else None
+            captions.append({"text": out.hook, "position": "top", "start": 0.15, "end": hook_end})
+            start = (hook_end or 0) + 0.1
         if caption:
-            scene["captions"] = [{"text": caption, "accents": accents,
-                                  "position": "top" if k == 0 and not out.chat else s.position,
-                                  "start": 0.15 if k == 0 and not out.chat else 0.3}]
+            captions.append({"text": caption, "accents": accents, "position": s.position, "start": round(start, 2)})
+        if captions:
+            scene["captions"] = captions
         if s.effect != "none":
             scene["effects"] = [{"name": s.effect}]
         scenes.append(scene)

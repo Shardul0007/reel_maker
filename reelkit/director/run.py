@@ -9,6 +9,7 @@ Normally that is two free calls. A result is ok only when nothing is left to fix
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -45,20 +46,44 @@ def _assess(out, brief: Brief, base: Path):
             made = {s.id: brief.images[0].path for s in out.made()}
             story = freeform.build(out, brief.shop, brief.facts, brief, made)
         except ValueError as e:
-            return None, None, {}, [Problem("build", "F", str(e).replace("\n", " ")[:600])]
+            return None, None, {}, [Problem("build", "F", _clean(e))]
         return story, None, {}, checks.run(story, None, brief)
     try:
         images = out.image_paths(brief)
         script = out.script()
         story = build(script, brief.shop, brief.facts, images, base)
     except ValueError as e:                              # includes pydantic's ValidationError
-        msg = str(e).replace("\n", " ")
-        return None, None, {}, [Problem("build", out.template, msg[:600])]
+        return None, None, {}, [Problem("build", out.template, _clean(e))]
     return story, script, images, checks.run(story, script, brief)
+
+
+def _clean(e: Exception) -> str:
+    """A validation error as the owner should read it: the reasons, without pydantic's types, inputs and links."""
+    msg = str(e).replace("\n", " ")
+    msg = re.sub(r"\s*\[type=[^,\]]*(?:, input_value=.*?, input_type=\w+)?\]", "", msg)  # input may hold brackets
+    msg = re.sub(r"\s*For further information visit \S+", "", msg)
+    msg = re.sub(r"^\d+ validation errors? for \w+\s*", "", msg)
+    return re.sub(r"\s+", " ", msg.replace("Value error, ", "")).strip()[:600]
 
 
 def _from_review(r: critic.Review) -> list[Problem]:
     return [Problem("critic", p.where, p.problem + (f" Fix: {p.fix}" if p.fix else "")) for p in r.problems]
+
+
+def from_plan(brief: Brief, base: Path, plan: dict) -> Direction:
+    """A saved (maybe owner-edited) plan: the writer's output, checked by the same free checks, with no model call.
+    plan is {"template": ..., "plan": <writer output>} as render_reel(plan_only=True) saves it."""
+    template = plan.get("template")
+    if template != brief.template:
+        return Direction(False, None, None, {}, [Problem("build", "plan", f"the plan is for template {template}, "
+                                                                          f"not {brief.template}")], 0, 0)
+    schema = freeform.FreeformOutput if template == "F" else writer.WriterOutput
+    try:
+        out = schema.model_validate(plan.get("plan") or {})
+    except ValueError as e:
+        return Direction(False, None, None, {}, [Problem("build", "plan", _clean(e))], 0, 0)
+    story, script, images, problems = _assess(out, brief, Path(base))
+    return Direction(not problems, story, script, images, problems, 0, 0, writer_output=out)
 
 
 def direct(brief: Brief, base: Path, llm: LLM) -> Direction:

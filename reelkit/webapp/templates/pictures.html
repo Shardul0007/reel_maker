@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Pictures</h1>
+{% if not p.shots %}
+<p class="panel">Nothing to make: this reel uses your photos only. <a href="/projects/{{ pid }}/final">Make the reel</a></p>
+{% else %}
+{% if p.brief.pictures == "auto" %}
+<p class="note">Nano Banana ({{ modes.nano_banana }}) makes these when you render{% if modes.nano_banana.startswith("live") %}: about ₹{{ modes.rupees_per_picture }} each, {{ p.shots|length }} picture{{ "s" if p.shots|length > 1 }}{% endif %}. Uploads here are used only in the hand-made mode (set in the brief).</p>
+{% else %}
+<p class="note ok">Free: make each picture in the Gemini app. Attach the product photo, paste the prompt, download the picture, upload it here. A missing picture gets a stand-in in the preview, and the reel is not finished until all are here.</p>
+{% endif %}
+<ol class="frames">
+  {% for s in p.shots %}
+  <li class="panel">
+    <div class="row"><h2 class="grow">{{ s.role }}</h2>{% if s.uploaded %}<span class="tag ok">uploaded</span>{% else %}<span class="tag">missing</span>{% endif %}</div>
+    <p>{{ s.about }}</p>
+    <div class="frame">
+      <div class="grow">
+        <label>Prompt<textarea readonly rows="5" class="code">{{ s.prompt }}</textarea></label>
+        <div class="row"><button data-copy>Copy prompt</button>
+          <a class="button" href="{{ p.photos[0].url }}" download="{{ s.attach }}">Download the photo to attach</a></div>
+        <label>Upload the picture<input type="file" accept="image/png,image/jpeg,image/webp" data-frame="{{ s.role }}"></label>
+      </div>
+      {% if s.url %}<img src="{{ s.url }}" alt="{{ s.role }}">{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+<a class="button primary" href="/projects/{{ pid }}/final">Next: the reel</a>
+{% endif %}
+{% endblock %}
+{% block script %}<script>
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(b.closest(".grow").querySelector("textarea").value); say("Copied.", "ok"); }));
+document.querySelectorAll("[data-frame]").forEach(i => upload(i, files => { const d = new FormData(); d.append("file", files[0]); return d; },
+  () => `/api/projects/${PID}/frames/${i.dataset.frame}`));
+</script>{% endblock %}

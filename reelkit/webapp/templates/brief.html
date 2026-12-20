@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% set b = p.brief or {} %}{% set s = b.shop or {} %}{% set f = b.facts or {} %}
+{% block main %}
+<h1>Brief and photos</h1>
+<div class="two">
+<form id="brief" class="panel">
+  <h2>The shop</h2>
+  <div class="grid">
+    <label>Shop name<input name="name" maxlength="40" required value="{{ s.name or '' }}"></label>
+    <label>Name in Hindi (optional)<input name="name_local" maxlength="40" value="{{ s.name_local or '' }}"></label>
+    <label>Area<input name="area" maxlength="50" value="{{ s.area or '' }}" placeholder="Paschim Vihar, Delhi"></label>
+    <label>WhatsApp<input name="whatsapp" maxlength="20" value="{{ s.whatsapp or '' }}"></label>
+    <label>Brand colour<input name="brand_color" type="color" value="{{ s.brand_color or '#7A1F2B' }}"></label>
+    <label>Kind of shop<select name="category">
+      {% for c in ["clothing", "jewellery", "sweets", "cafe", "salon", "other"] %}
+      <option {% if b.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  </div>
+  <h2>The reel</h2>
+  <label>What to promote, in the owner's words<input name="product" maxlength="80" required value="{{ b.product or '' }}" placeholder="maroon zari blouse"></label>
+  <div class="grid">
+    <label>Festival or moment (optional)<input name="theme" maxlength="30" value="{{ b.theme or '' }}" placeholder="Diwali"></label>
+    <label>Language<select name="language">
+      {% for c in ["hinglish", "hindi", "english"] %}<option {% if b.language == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  </div>
+  <label>Kind of reel<select name="template">
+    {% for id, label in templates %}<option value="{{ id }}" {% if (b.template or '') == id %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Anything else the owner said (optional)<textarea name="notes" maxlength="300" rows="2">{{ b.notes or '' }}</textarea></label>
+  <h2>Only the owner can say these</h2>
+  <p class="quiet">One per line, in her words. The reel may use a price, offer or claim only if it is written here.</p>
+  <div class="grid">
+    <label>Prices<textarea name="prices" rows="2" placeholder="₹2,499">{{ (f.prices or [])|join('\n') }}</textarea></label>
+    <label>Offers<textarea name="offers" rows="2" placeholder="Diwali: 10% off">{{ (f.offers or [])|join('\n') }}</textarea></label>
+    <label>Claims<textarea name="claims" rows="2" placeholder="pure silk">{{ (f.claims or [])|join('\n') }}</textarea></label>
+  </div>
+  <h2>New pictures</h2>
+  <label class="choice"><input type="radio" name="pictures" value="hand-made" {% if b.pictures != 'auto' %}checked{% endif %}>
+    Made by hand in the Gemini app from the prompts we give (free)</label>
+  <label class="choice"><input type="radio" name="pictures" value="auto" {% if b.pictures == 'auto' %}checked{% endif %}>
+    Made by Nano Banana ({{ modes.nano_banana }}; about ₹{{ modes.rupees_per_picture }} a picture when live)</label>
+  <button class="primary">Save brief</button>
+</form>
+<section class="panel">
+  <h2>Photos</h2>
+  <p class="quiet">The main product photo first. Up to 8. Say in a few words what each one shows.</p>
+  <input id="upload" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+  <ul class="photos">
+    {% for x in p.photos %}
+    <li><img src="{{ x.url }}" alt="">
+      <div class="grow"><input data-photo="{{ x.id }}" maxlength="200" value="{{ x.about }}" placeholder="what it shows, e.g. the blouse on a dress form">
+      <button data-delete="{{ x.id }}">Remove</button></div></li>
+    {% endfor %}
+  </ul>
+  {% if p.photos and b %}<a class="button primary" href="/projects/{{ pid }}/plan">Next: the plan</a>{% endif %}
+</section>
+</div>
+{% endblock %}
+{% block script %}<script>
+const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean);
+form("#brief", async f => {
+  const opt = v => v.trim() || null;
+  await api("PUT", `/api/projects/${PID}/brief`, {
+    shop: {name: f.name.value, name_local: opt(f.name_local.value), area: opt(f.area.value), whatsapp: opt(f.whatsapp.value), brand_color: f.brand_color.value.toUpperCase()},
+    facts: {prices: lines(f.prices.value), offers: lines(f.offers.value), claims: lines(f.claims.value)},
+    product: f.product.value, theme: opt(f.theme.value), notes: opt(f.notes.value), category: f.category.value,
+    language: f.language.value, template: f.template.value || null, pictures: f.pictures.value});
+  location.reload();
+});
+upload("#upload", files => { const d = new FormData(); for (const x of files) d.append("files", x); return d; },
+       () => `/api/projects/${PID}/photos`);
+document.querySelectorAll("[data-photo]").forEach(i => i.addEventListener("change", () =>
+  api("PATCH", `/api/projects/${PID}/photos/${i.dataset.photo}`, {about: i.value}).then(() => say("Saved.", "ok"))));
+document.querySelectorAll("[data-delete]").forEach(b => b.addEventListener("click", () =>
+  api("DELETE", `/api/projects/${PID}/photos/${b.dataset.delete}`).then(() => location.reload())));
+</script>{% endblock %}

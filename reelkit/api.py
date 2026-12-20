@@ -27,7 +27,7 @@ from . import paths, qa, stage
 from .batch import rebase
 from .director import freeform, llm as llmmod
 from .director.brief import Brief, ImageInfo
-from .director.run import direct
+from .director.run import direct, from_plan
 from .director.schema import OwnerFacts, ShopSpec
 from .engine.format import FINAL, PREVIEW
 from .engine.timeline import Timeline
@@ -53,6 +53,7 @@ class ReelResult:
     qa_fixed: list[str] = field(default_factory=list)
     render_seconds: float = 0.0
     cache_dir: Optional[Path] = None
+    plan: Optional[dict] = None                         # {"template", "plan"}: the director's output, editable
 
 
 def _photos(images: Sequence[Photo], product: str) -> list[ImageInfo]:
@@ -71,13 +72,18 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
                 recent_hooks: Sequence[str] = (), out_dir: Union[str, Path], preview: bool = False,
                 env: Optional[dict] = None, on_cost: Optional[Callable[[dict], None]] = None,
                 image_client=None, llm: Optional[llmmod.LLM] = None, cache_dir: Optional[Path] = None,
-                seed: int = 0, frames_dir: Union[str, Path, None] = None) -> ReelResult:
+                seed: int = 0, frames_dir: Union[str, Path, None] = None, plan_only: bool = False,
+                plan: Optional[dict] = None) -> ReelResult:
     """images: the owner's photos, the main product photo first (a path, or {"path", "about"}). Paths in shop
     (logo) are absolute or relative to the current folder.
 
     frames_dir: hand-made mode, ₹0. The pictures the template needs are read from <frames_dir>/<role>.png, made by
     the owner in the Gemini app from the prompts written to <out_dir>/shots.json. Missing ones get stand-ins: the
-    reel renders as a preview, and result.ok stays false until every picture is there."""
+    reel renders as a preview, and result.ok stays false until every picture is there.
+
+    plan_only: stop after the director: plan.json and shots.json are written, nothing is paid (template pictures are
+    planned with free stand-ins that are described the same way). plan: a saved plan (maybe edited by the owner) is
+    used instead of the director; it must pass the same free checks or nothing renders."""
     t0 = time.time()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -99,8 +105,12 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
     model = llm or llmmod.from_env(env, seed=seed)
     if getattr(model, "note", None):
         res.notes.append(model.note)
-    stager = stage.from_env(env, cache_dir=cache_dir, client=image_client, llm=model,
-                            frames_dir=Path(frames_dir) if frames_dir is not None else None)
+    if plan_only:                                    # never pay for pictures before the plan is approved
+        stager = stage.from_env({}, cache_dir=cache_dir)
+        stager.note = None
+    else:
+        stager = stage.from_env(env, cache_dir=cache_dir, client=image_client, llm=model,
+                                frames_dir=Path(frames_dir) if frames_dir is not None else None)
     if stager.note:
         res.notes.append(stager.note)
     photos = _photos(images, product)
@@ -141,24 +151,34 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
     # 2. direct
     brief = Brief(shop=shop, facts=facts, category=category, product=product, theme=theme, notes=notes,
                   language=language, images=photos, template=template, recent_hooks=list(recent_hooks))
-    try:
-        d = direct(brief, out_dir, model)
-    except (ValueError, llmmod.LLMError) as e:
-        res.problems.append(f"director: {e}")
-        return _finish(res, out_dir, t0)
-    cost({"provider": "google", "model": getattr(model, "model", "mock"), "units": d.calls, "unit": "calls",
-          "mode": model.mode, "what": "director", "cost_inr": 0.0, "cached": False})
+    if plan is not None:
+        d = from_plan(brief, out_dir, plan)
+    else:
+        try:
+            d = direct(brief, out_dir, model)
+        except (ValueError, llmmod.LLMError) as e:
+            res.problems.append(f"director: {e}")
+            return _finish(res, out_dir, t0)
+        cost({"provider": "google", "model": getattr(model, "model", "mock"), "units": d.calls, "unit": "calls",
+              "mode": model.mode, "what": "director", "cost_inr": 0.0, "cached": False})
     res.notes += d.notes
     res.images = dict(d.images)
+    if d.writer_output is not None:
+        res.plan = {"template": template, "plan": d.writer_output.model_dump(mode="json")}
     if not d.ok:
-        res.problems += [f"director: {p.line()}" for p in d.problems]
+        res.problems += [f"{'plan' if plan is not None else 'director'}: {p.line()}" for p in d.problems]
         return _finish(res, out_dir, t0)
+    (out_dir / "plan.json").write_text(json.dumps(res.plan, indent=2, ensure_ascii=False), encoding="utf-8")
     story = d.story
+    if template == "F":
+        res.shots = [{"role": s.id, "prompt": stage.custom_prompt(s.make, product), "attach": product_photo.name,
+                      "file": f"{s.id}.png", "about": s.make, "make": True} for s in d.writer_output.made()]
+        _save_shots(res, out_dir)
+    if plan_only:
+        res.ok = True
+        return _finish(res, out_dir, t0)
     if template == "F":                                 # the director's new pictures: made now, then swapped in
         out = d.writer_output
-        res.shots = [{"role": s.id, "prompt": stage.custom_prompt(s.make, product), "attach": product_photo.name,
-                      "file": f"{s.id}.png", "about": s.make, "make": True} for s in out.made()]
-        _save_shots(res, out_dir)
         made = {}
         for s in out.made():
             got = make(s.id, prompt=stage.custom_prompt(s.make, product), about=s.make)
