@@ -222,6 +222,8 @@ class OwnerFacts(Strict):
     """What only the owner can say (golden rule 3). Any price or discount in the reel must be written here."""
     prices: list[str] = Field(default_factory=list)
     offers: list[str] = Field(default_factory=list)
+    claims: list[str] = Field(default_factory=list, description="claims the owner stands behind: 'pure silk', "
+                                                                "'ready in 2 days', 'hallmarked'")
 
     def allowed(self) -> set[str]:
         return set().union(*(amounts(x) for x in self.prices + self.offers)) if self.prices or self.offers else set()

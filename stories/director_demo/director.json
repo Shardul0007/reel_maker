@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "model": {
+    "mode": "mock",
+    "seed": 4
+  },
+  "calls": 2,
+  "rewrites": 0,
+  "template": "T5",
+  "images": {
+    "product": "../../samples/blouse_mannequin.png"
+  },
+  "problems": [],
+  "notes": [],
+  "review": {
+    "ok": true,
+    "problems": [],
+    "hook_strength": 3
+  },
+  "why": "mock writer, seed 4"
+}

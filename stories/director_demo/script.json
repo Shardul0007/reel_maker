@@ -1,0 +1,23 @@
+{
+  "template": "T5",
+  "hook": "Is Diwali kuch alag try karo",
+  "chat": [],
+  "scenes": [
+    {
+      "slot": "offer",
+      "caption": "Sirf Diwali tak",
+      "accents": [
+        "tak"
+      ],
+      "badge": "15% OFF"
+    },
+    {
+      "slot": "detail",
+      "caption": "हर टांका खास",
+      "accents": [],
+      "badge": null
+    }
+  ],
+  "end_title": "Aaj hi aaiye",
+  "post_caption": "Maroon zari blouse, at Gupta Boutique, Paschim Vihar, Delhi. Diwali: 15% off on blouses. Message us on WhatsApp."
+}

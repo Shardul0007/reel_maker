@@ -6,9 +6,12 @@
     reelkit prep   --story story.json   (or --images a.png b.png)             # Real-ESRGAN and depth, once per image
     reelkit templates                                                         # T1 to T5: images and slots each needs
     reelkit build  --brief brief.json --script script.json [--out story.json] # a template filled in: a story.json
+    reelkit write  --brief brief.json [--seed 3] [--out-dir dir]              # the director: writer + critic -> story
 
-A brief is the shop's side: {"shop": {...}, "facts": {"prices": [...], "offers": [...]}, "images": {role: path}},
-image paths relative to the brief. The script is the writer's side (words only; see reelkit/templates).
+For build, a brief is {"shop": {...}, "facts": {...}, "images": {role: path}}. For write, the director's brief lists
+photos with a line about each and lets the writer cast them: see reelkit/director/brief.py and
+stories/director_demo/brief.json. Image paths are relative to the brief. Mock unless PROVIDER_MODE=live and a real
+GEMINI_FREE_API_KEY (no billing) are set.
 """
 from __future__ import annotations
 
@@ -46,6 +49,10 @@ def main(argv=None) -> int:
     b.add_argument("--brief", required=True)
     b.add_argument("--script", required=True)
     b.add_argument("--out", help="default: story.json next to the brief")
+    w = sub.add_parser("write", help="the director: the writer and critic make a story from a brief")
+    w.add_argument("--brief", required=True)
+    w.add_argument("--seed", type=int, default=0, help="mock mode: which variation")
+    w.add_argument("--out-dir", help="default: the brief's folder")
     a = ap.parse_args(argv)
 
     if a.cmd == "templates":
@@ -61,6 +68,8 @@ def main(argv=None) -> int:
             if t.needs_offer:
                 print("    needs  an offer from the owner")
         return 0
+    if a.cmd == "write":
+        return _write(a)
     if a.cmd == "build":
         from .director.schema import OwnerFacts, ShopSpec
         from .templates import Script, build
@@ -145,3 +154,33 @@ def _prep(a) -> int:
                             progress=lambda i, n: print(f"  {img.name} tile {i}/{n}", flush=True) if i % 10 == 0 else None)
             print(f"upscale  {img.name}  {time.time() - t:.0f}s")
     return 0
+
+
+def _write(a) -> int:
+    from .director import llm as llmmod
+    from .director.brief import Brief
+    from .director.run import direct
+    brief_path = Path(a.brief)
+    brief = Brief.model_validate(json.loads(brief_path.read_text(encoding="utf-8")))
+    base = brief_path.resolve().parent
+    model = llmmod.from_env(seed=a.seed)
+    r = direct(brief, base, model)
+    out_dir = Path(a.out_dir) if a.out_dir else base
+    out_dir.mkdir(parents=True, exist_ok=True)
+    report = {"ok": r.ok, "model": model.describe(), "calls": r.calls, "rewrites": r.rewrites,
+              "template": r.story.template if r.story else None, "images": r.images,
+              "problems": [p.line() for p in r.problems], "notes": r.notes,
+              "review": r.review.model_dump() if r.review else None,
+              "why": r.writer_output.why if r.writer_output else None}
+    (out_dir / "director.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    if r.script:
+        (out_dir / "script.json").write_text(r.script.model_dump_json(indent=2), encoding="utf-8")
+    if r.story and r.ok:
+        if out_dir.resolve() != base:
+            print("note: image paths in story.json are relative to the brief's folder; render it from there")
+        (out_dir / "story.json").write_text(r.story.model_dump_json(indent=2, exclude_defaults=True), encoding="utf-8")
+    print(f"{'ok' if r.ok else 'NOT OK'}  {report['template']}  {r.calls} calls  {r.rewrites} rewrite(s)  "
+          f"mode {report['model']['mode']}")
+    for line in report["problems"] + report["notes"]:
+        print("  ", line)
+    return 0 if r.ok else 1

@@ -178,7 +178,7 @@ class Timeline:
             self.scenes.append(PreparedScene(s, story, fmt, base, i, cache_dir, fallback_image=last_image,
                                              upscale=upscale))
             last_image = s.image or last_image
-        self.notes = [n for s in self.scenes for n in s.notes]
+        self.notes = list(dict.fromkeys(n for s in self.scenes for n in s.notes))     # each note once
         self.starts = np.cumsum([0.0] + [s.duration for s in story.scenes])
         self.total = float(self.starts[-1])
         self.d_in = [0.0] + [s.transition_in.duration if s.transition_in.name != "cut" else 0.0

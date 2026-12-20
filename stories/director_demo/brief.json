@@ -1,0 +1,48 @@
+{
+  "shop": {
+    "name": "Gupta Boutique",
+    "name_local": "गुप्ता बुटीक",
+    "area": "Paschim Vihar, Delhi",
+    "whatsapp": "+91 90000 00000",
+    "logo": "../../samples/logo_test.png",
+    "brand_color": "#7A1F2B"
+  },
+  "facts": {
+    "prices": [
+      "Zari blouse ₹2,499"
+    ],
+    "offers": [
+      "Diwali: 15% off on blouses"
+    ],
+    "claims": []
+  },
+  "category": "clothing",
+  "product": "maroon zari blouse",
+  "theme": "Diwali",
+  "images": [
+    {
+      "path": "../../samples/character_wearing_blouse.png",
+      "about": "woman wearing the maroon zari blouse with a saree at a wedding"
+    },
+    {
+      "path": "../../samples/blouse_detail_zari.png",
+      "about": "close-up of the blouse's gold zari embroidery on a dress form"
+    },
+    {
+      "path": "../../samples/blouse_mannequin.png",
+      "about": "the maroon zari blouse on a mannequin, plain background"
+    },
+    {
+      "path": "../../samples/character_plain_blouse.png",
+      "about": "woman holding up a plain beige blouse, unhappy"
+    },
+    {
+      "path": "../../samples/character_holding_blouse.png",
+      "about": "woman in a pink saree next to the blouse on a mannequin"
+    },
+    {
+      "path": "../../samples/character_waving.png",
+      "about": "woman in a pink saree waving at the shop door"
+    }
+  ]
+}

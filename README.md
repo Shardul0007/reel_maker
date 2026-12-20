@@ -15,6 +15,7 @@ python -m reelkit frame  --story stories/blouse_story.json --at 6.6    # one fra
 python -m reelkit effects                                               # every effect and its parameters
 python -m reelkit templates                                             # T1 to T5: the images and slots each needs
 python -m reelkit build --brief stories/t1_demo/brief.json --script stories/t1_demo/script.json   # -> story.json
+python -m reelkit write --brief stories/director_demo/brief.json --seed 4   # writer + critic -> story.json
 python -m pytest
 ```
 
@@ -65,6 +66,25 @@ missing images, the wrong slots, captions too long for their slot, a T5 without 
 did not give. Details are found by local contrast (embroidery, zari, carving), kept on the product when it stands
 apart from its background.
 
+## Director (writer and critic)
+
+`reelkit write` turns a brief (shop, owner facts, photos with a line about each, what to promote, an optional theme)
+into a story: the writer picks a template the photos allow, casts the photos into its roles and writes the words;
+free checks run on the built story; the critic looks at the photos and the words together. One rewrite at most, so
+never more than three calls, normally two.
+
+Free checks (no model call): the hook on screen by 3 s, no other brand named, no claim the owner did not make (best,
+pure, 100%, handmade, free, delivery in N days...), captions that fit the safe zone, no hook reused from
+`recent_hooks`. Amounts are checked by the story schema.
+
+**Mock by default.** Live only with `PROVIDER_MODE=live` and a real `GEMINI_FREE_API_KEY`: the key of a Google AI
+Studio project with no billing linked, so the director never costs money. A missing or placeholder key falls back to
+the mock. Model: `REELKIT_GEMINI_MODEL`, default `gemini-3.1-flash-lite`. Settings come from the environment or a
+`.env` file (`REELKIT_ENV` to point elsewhere); the key is never printed. Prompts are in `reelkit/director/prompts/`.
+
+The mock writer follows the same rules as the real one, with a seed for variety: ten seeds give ten valid, different
+reels across all five templates (tested).
+
 ## Layout
 
 ```
@@ -77,7 +97,7 @@ reelkit/
   templates/  T1 to T5, the script schema, build(), detail finding
   text/       Skia text with HarfBuzz shaping (correct Hindi matras and conjuncts), shipped OFL fonts
   prep/       source fitting, BiRefNet cut-out, Depth Anything V2 Small depth, Real-ESRGAN x4plus upscale
-  director/   story schema (writer and critic come in milestone 5)
+  director/   story schema, brief, writer, critic, free checks, mock writer, the run loop, prompts
 stories/      hand-written example stories
 samples/      old Nano Banana images used for testing (no paid calls)
 tests/        unit tests and golden frames (refresh with REELKIT_UPDATE_GOLDEN=1 after an intended change)
