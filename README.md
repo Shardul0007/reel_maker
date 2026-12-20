@@ -13,6 +13,8 @@ python -m reelkit render --story stories/blouse_story.json --preview   # 540x960
 python -m reelkit render --story stories/blouse_story.json             # 1080x1920
 python -m reelkit frame  --story stories/blouse_story.json --at 6.6    # one frame as a PNG
 python -m reelkit effects                                               # every effect and its parameters
+python -m reelkit templates                                             # T1 to T5: the images and slots each needs
+python -m reelkit build --brief stories/t1_demo/brief.json --script stories/t1_demo/script.json   # -> story.json
 python -m pytest
 ```
 
@@ -44,6 +46,25 @@ a blurred background, an optional chat thread, up to two badges, and the transit
 
 `stories/m3_showcase.json` uses every one of these.
 
+## Templates
+
+The writer only writes words; a template turns them and the shop's images into a finished story.json, so every
+reel has the same finish whatever the words. `reelkit/templates/__init__.py` has the five:
+
+| | Template | Images | Shape |
+| --- | --- | --- | --- |
+| T1 | Chat hook | worn, surface | chat on the brand colour (4 s), worn, surface, a detail found automatically, end card |
+| T2 | Story with a character | before, product, after | problem, the shop's turn, product popping out in place, payoff, end card |
+| T3 | Detail tour | product | wide, two details found automatically, hero (cut-out, or a pull back for a close-up), end card |
+| T4 | Three ways to style | look1, look2, look3 | three fanned cards with labels, each look full screen, end card |
+| T5 | Festive offer | product | hero cut-out with reflection, offer badge and price tag, detail, end card |
+
+A **brief** is the shop's side (shop, owner facts, images by role); a **script** is the writer's side (hook, one
+caption per slot, chat for T1, the offer badge for T5, end card line, post caption). `build` refuses a script with
+missing images, the wrong slots, captions too long for their slot, a T5 without an owner offer, or any amount the owner
+did not give. Details are found by local contrast (embroidery, zari, carving), kept on the product when it stands
+apart from its background.
+
 ## Layout
 
 ```
@@ -51,7 +72,9 @@ reelkit/
   engine/     easing (Penner curves, no linear), camera (affine moves, never shows an edge), compose,
               timeline (scenes, transitions, frame loop), encode (raw frames piped into libx264)
   engine/depthcam  2.5D parallax and depth focus pull from a depth map
-  effects/    registry, light, product, transitions, chat, badges, endcard
+  effects/    registry, light, product (cut-out, reflection), panels (split screen, cards), transitions, chat,
+              badges, endcard
+  templates/  T1 to T5, the script schema, build(), detail finding
   text/       Skia text with HarfBuzz shaping (correct Hindi matras and conjuncts), shipped OFL fonts
   prep/       source fitting, BiRefNet cut-out, Depth Anything V2 Small depth, Real-ESRGAN x4plus upscale
   director/   story schema (writer and critic come in milestone 5)

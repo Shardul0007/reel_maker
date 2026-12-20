@@ -155,30 +155,42 @@ def layout(text: str, style: TextStyle, fmt: Format, accents: Sequence[str] = ()
         _paragraph("aa", style.family, size_px, _paint("#FFFFFF")).MaxIntrinsicWidth
     lines: list[list[tuple[str, np.ndarray, float, bool]]] = []
     line_h = 0.0
+    def pads_of(ln):
+        """(left, right) bar padding per word: a run of highlighted words shares one bar, so only its ends pad."""
+        row = []
+        for k, (_, _, _, accent, room) in enumerate(ln):
+            left = room / 2 if room and (k == 0 or not ln[k - 1][3]) else 0.0
+            right = room / 2 if room and (k == len(ln) - 1 or not ln[k + 1][3]) else 0.0
+            row.append((left, right))
+        return row
+
+    def width_of(ln):
+        return sum(a + l + r for (_, _, a, _, _), (l, r) in zip(ln, pads_of(ln))) + space * (len(ln) - 1)
+
     for para in text.split("\n"):
-        current, width = [], 0.0
+        current = []
         for raw in para.split():
             accent = _clean(raw) in want
             sprite, adv, lh = word_sprite(raw, style, size_px, accent, accent_mode)
             line_h = max(line_h, lh)
             room = 2 * BAR_PAD * size_px if accent and accent_mode == "bar" else 0.0   # the bar needs its own space
-            add = adv + room if not current else space + adv + room
-            if current and width + add > max_px:
+            item = (raw, sprite, adv, accent, room)
+            if current and width_of(current + [item]) > max_px:
                 lines.append(current)
-                current, width, add = [], 0.0, adv + room
-            current.append((raw, sprite, adv, accent, room))
-            width += add
+                current = []
+            current.append(item)
         if current:
             lines.append(current)
     step = line_h * style.line_spacing
+    pads = [pads_of(ln) for ln in lines]
     words, block_w = [], 0.0
-    widths = [sum(a + r for _, _, a, _, r in ln) + space * (len(ln) - 1) for ln in lines]
+    widths = [width_of(ln) for ln in lines]
     block_w = max(widths, default=0.0)
-    for li, (ln, lw) in enumerate(zip(lines, widths)):
+    for li, (ln, lw, pd) in enumerate(zip(lines, widths, pads)):
         x = (block_w - lw) / 2 if align == "center" else 0.0
-        for raw, sprite, adv, accent, room in ln:
-            words.append(Word(raw, sprite, x + (adv + room) / 2, li * step + line_h / 2, accent, li, adv))
-            x += adv + room + space
+        for (raw, sprite, adv, accent, room), (left, right) in zip(ln, pd):
+            words.append(Word(raw, sprite, x + left + adv / 2, li * step + line_h / 2, accent, li, adv))
+            x += left + adv + right + space
     return Block(words, block_w, step * (len(lines) - 1) + line_h, len(lines), style, size_px, line_h, accent_mode)
 
 

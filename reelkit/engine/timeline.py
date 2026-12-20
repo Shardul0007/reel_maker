@@ -19,6 +19,7 @@ from ..effects import light, registry
 from ..effects import badges as badgefx
 from ..effects.chat import ChatThread, Message
 from ..effects.endcard import EndCard
+from ..effects.panels import Panels
 from ..effects.product import ProductLayer
 from ..effects.transitions import TRANSITIONS
 from .. import paths
@@ -58,7 +59,8 @@ class PreparedScene:
                     self.notes.append(f"{image}: no Real-ESRGAN upscale cached, used Lanczos (run reelkit prep)")
             rgb = light.grade(rgb, spec.grade)
             if flat:
-                rgb = source.blurred_background(rgb, W, H, darken=0.45 if spec.kind == "end_card" else 0.25)
+                darken = 0.45 if spec.kind == "end_card" else 0.42 if spec.product else 0.25
+                rgb = source.blurred_background(rgb, W, H, darken=darken)
             zoom = camera.max_zoom(self.move, rgb.shape[1], rgb.shape[0], W, H)
             self.src = source.fit_for_camera(rgb, W, H, zoom)
             if depth_on:
@@ -76,7 +78,17 @@ class PreparedScene:
                 cut = cv2.resize(cut, (max(1, int(cut.shape[1] * k * 1.1)), max(1, int(cut.shape[0] * k * 1.1))),
                                  interpolation=cv2.INTER_AREA)
             p = spec.product
-            self.product = ProductLayer(cut, tuple(p.center), p.height, p.enter, p.float_amount, shadow=p.shadow)
+            self.product = ProductLayer(cut, tuple(p.center), p.height, p.enter, p.float_amount, shadow=p.shadow,
+                                        reflection=p.reflection)
+        self.panels = None
+        if spec.kind == "panels":
+            imgs = []
+            for pn in spec.panels:
+                original = source.load_rgb(base / pn.image)
+                up = upscaler.cached(original, cache_dir / "upscale") if upscale != "off" else None
+                imgs.append(light.grade(up if up is not None else original, spec.grade))
+            self.panels = Panels(imgs, [tuple(pn.focus) for pn in spec.panels], [pn.label for pn in spec.panels],
+                                 fmt, line_color=(1.0, 1.0, 1.0))
         self.captions = []
         for c in spec.captions:
             style = st.TextStyle(family=c.font, size=c.size, color=c.color, accent_color=c.accent_color,
@@ -116,6 +128,8 @@ class PreparedScene:
             m = None
             frame = self.brand_bg.copy()
         tt = max(t, 0.0)
+        if self.panels is not None:
+            self.panels.draw(frame, t)
         pm = self.product.draw(frame, tt) if self.product is not None else None
         ctx = registry.Ctx(t=tt, duration=self.spec.duration, fmt=self.fmt, seed=1000 + 17 * self.index,
                            image=self.image_f, image_m=m, product=self.product.cut if self.product else None,
@@ -190,6 +204,17 @@ class Timeline:
         spec = self.story.scenes[j].transition_in
         return TRANSITIONS[spec.name](self._scene_frame(j - 1, t), self._scene_frame(j, t), p,
                                       color=tuple(self.scenes[j].bg))
+
+    def hook_shown_by(self) -> float:
+        """When the first words of the reel are on screen (seconds): its first chat message or caption."""
+        for start, sc in zip(self.starts, self.scenes):
+            times = []
+            if sc.chat is not None and sc.chat.items:
+                times.append(sc.chat.items[0]["show"])
+            times += [c.anim.start for c in sc.captions]
+            if times:
+                return float(start + min(times))
+        return float("inf")
 
     @property
     def frame_count(self) -> int:

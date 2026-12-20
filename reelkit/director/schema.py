@@ -107,8 +107,25 @@ class ProductSpec(Strict):
     shadow: float = Field(0.5, ge=0.0, le=1.0)
     float_amount: float = Field(0.008, ge=0.0, le=0.03)
     enter: float = Field(0.6, ge=0.0, le=2.0)
+    reflection: float = Field(0.0, ge=0.0, le=0.6, description="mirrored copy on a glossy floor below")
 
     _center = field_validator("center")(lambda cls, v: _in_unit(v))
+
+
+class PanelSpec(Strict):
+    image: str
+    focus: Point = (0.5, 0.4)
+    label: Optional[str] = Field(None, max_length=16)
+
+    _focus = field_validator("focus")(lambda cls, v: _in_unit(v))
+
+    @model_validator(mode="after")
+    def _drawable(self):
+        if self.label:
+            missing = fonts.missing_glyphs(self.label, "Baloo 2")
+            if missing:
+                raise ValueError(f"cannot draw {missing} in panel label {self.label!r}")
+        return self
 
 
 class ChatMessage(Strict):
@@ -147,7 +164,7 @@ class TransitionSpec(Strict):
 
 class SceneSpec(Strict):
     id: Optional[str] = None
-    kind: Literal["image", "brand", "end_card"] = "image"
+    kind: Literal["image", "brand", "panels", "end_card"] = "image"
     image: Optional[str] = None
     background: Literal["sharp", "blur"] = "sharp"
     duration: float = Field(ge=0.8, le=6.0)
@@ -156,6 +173,7 @@ class SceneSpec(Strict):
     captions: list[CaptionSpec] = Field(default_factory=list)
     product: Optional[ProductSpec] = None
     chat: Optional[ChatSpec] = None
+    panels: list[PanelSpec] = Field(default_factory=list, max_length=3)
     badges: list[BadgeSpec] = Field(default_factory=list, max_length=2)
     transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
     grade: str = "warm_luxury"
@@ -165,6 +183,12 @@ class SceneSpec(Strict):
     def _shape(self):
         if self.kind == "image" and not self.image:
             raise ValueError("an image scene needs an image")
+        if self.kind == "panels" and len(self.panels) not in (2, 3):
+            raise ValueError("a panels scene needs 2 panels (split screen) or 3 (cards)")
+        if self.kind != "panels" and self.panels:
+            raise ValueError("panels are only for a scene of kind 'panels'")
+        if self.kind == "panels" and (self.image or self.product):
+            raise ValueError("a panels scene takes its images from its panels")
         if self.grade not in GRADES:
             raise ValueError(f"unknown grade {self.grade!r}; known: {sorted(GRADES)}")
         for e in self.effects:
@@ -234,6 +258,7 @@ class Story(Strict):
         for i, s in enumerate(self.scenes):
             texts += [(f"scene {i + 1} caption", c.text) for c in s.captions]
             texts += [(f"scene {i + 1} badge", b.text) for b in s.badges]
+            texts += [(f"scene {i + 1} panel", pn.label) for pn in s.panels if pn.label]
             if s.chat:
                 texts += [(f"scene {i + 1} chat", m.text) for m in s.chat.messages]
             if s.title:

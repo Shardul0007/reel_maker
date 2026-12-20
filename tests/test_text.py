@@ -150,3 +150,12 @@ def test_slide_up_draws_a_bar_behind_accent_words():
     patch = f[y - 4:y + 4, x - int(word.adv / 2) + 2:x + int(word.adv / 2) - 2].reshape(-1, 3)
     assert (np.abs(patch - yellow).sum(axis=1) < 0.1).mean() > 0.3       # the bar is behind the word
     assert (patch.sum(axis=1) < 0.5).mean() > 0.05                       # and the word is dark on it
+
+
+def test_a_highlighted_phrase_keeps_normal_word_spacing():
+    style = st.TextStyle(size=0.06)
+    plain = st.layout("sab ne poocha", style, PREVIEW)
+    barred = st.layout("sab ne poocha", style, PREVIEW, accents=["sab ne poocha"], accent_mode="bar")
+    gaps = lambda b: [b.words[i + 1].x - b.words[i].x for i in range(len(b.words) - 1)]
+    assert np.allclose(gaps(plain), gaps(barred), atol=1.0)              # inside the phrase: same spacing
+    assert barred.width > plain.width + 2 * st.BAR_PAD * barred.size_px * 0.9   # padding at its two ends

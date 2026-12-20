@@ -1,0 +1,191 @@
+{
+  "template": "T1",
+  "shop": {
+    "name": "Gupta Boutique",
+    "name_local": "गुप्ता बुटीक",
+    "area": "Paschim Vihar, Delhi",
+    "whatsapp": "+91 90000 00000",
+    "logo": "../../samples/logo_test.png"
+  },
+  "facts": {
+    "prices": [
+      "Zari blouse ₹2,499"
+    ],
+    "offers": [
+      "Diwali: 15% off on blouses"
+    ]
+  },
+  "hook": "Didi, Diwali pe kya pehnu?",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "brand",
+      "duration": 4.0,
+      "effects": [
+        {
+          "name": "bokeh",
+          "params": {
+            "count": 10,
+            "size": 0.05,
+            "strength": 0.16,
+            "colors": [
+              "#FFD27A",
+              "#FFB36B",
+              "#FFF1D0"
+            ],
+            "speed": 0.012
+          }
+        }
+      ],
+      "chat": {
+        "messages": [
+          {
+            "text": "Didi, Diwali pe kya pehnu?"
+          },
+          {
+            "text": "Plain blouse hai bas..."
+          },
+          {
+            "text": "Gupta Boutique chal, zari wala banwa lete hain",
+            "side": "out"
+          }
+        ],
+        "gap": 0.35
+      }
+    },
+    {
+      "id": "worn",
+      "image": "../../samples/character_wearing_blouse.png",
+      "duration": 2.2,
+      "camera": {
+        "amount": 0.08,
+        "focus": [
+          0.5,
+          0.38
+        ],
+        "handheld": 0.4,
+        "parallax": 0.02
+      },
+      "effects": [
+        {
+          "name": "light_leak",
+          "params": {
+            "strength": 0.3,
+            "colors": [
+              "#FF8A3D",
+              "#FF4D2E",
+              "#FFD27A"
+            ],
+            "side": "right",
+            "peak": 0.5
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Pehna toh sab ne poocha",
+          "animation": "slide_up",
+          "position": "top",
+          "accents": [
+            "sab ne poocha"
+          ]
+        }
+      ],
+      "transition_in": {
+        "name": "whip_pan",
+        "duration": 0.36
+      }
+    },
+    {
+      "id": "surface",
+      "image": "../../samples/blouse_detail_zari.png",
+      "duration": 2.0,
+      "camera": {
+        "move": "pan_left",
+        "amount": 0.1
+      },
+      "effects": [
+        {
+          "name": "gobo",
+          "params": {
+            "strength": 0.28,
+            "scale": 1.0,
+            "drift": 0.025,
+            "softness": 0.012,
+            "tint": "#2B3A55"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Haath ki zari",
+          "accents": [
+            "zari"
+          ]
+        }
+      ],
+      "transition_in": {
+        "name": "zoom_blur"
+      }
+    },
+    {
+      "id": "detail",
+      "image": "../../samples/blouse_detail_zari.png",
+      "duration": 2.0,
+      "camera": {
+        "amount": 0.3,
+        "focus": [
+          0.378,
+          0.357
+        ],
+        "rotate": 1.2
+      },
+      "effects": [
+        {
+          "name": "glints",
+          "params": {
+            "on": "auto",
+            "count": 4,
+            "size": 0.07,
+            "rate": 0.7,
+            "strength": 1.0,
+            "color": "#FFF8E7",
+            "spacing": 0.1
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "हर धागा सोने का",
+          "animation": "typewriter"
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "kind": "end_card",
+      "duration": 2.4,
+      "camera": {
+        "amount": 0.05
+      },
+      "effects": [
+        {
+          "name": "gold_dust",
+          "params": {
+            "count": 30,
+            "size": 0.006,
+            "speed": 0.035,
+            "color": "#FFD27A",
+            "strength": 0.85
+          }
+        }
+      ],
+      "transition_in": {
+        "name": "dip_to_color",
+        "duration": 0.5
+      },
+      "title": "Diwali se pehle aaiye"
+    }
+  ],
+  "post_caption": "Diwali ka blouse, haath ki zari ke saath. Gupta Boutique, Paschim Vihar."
+}

@@ -4,6 +4,11 @@
     reelkit frame  --story story.json --at 2.5 [--preview] [--out frame.png]   # one frame, to check a look quickly
     reelkit effects                                                           # every effect and its parameters
     reelkit prep   --story story.json   (or --images a.png b.png)             # Real-ESRGAN and depth, once per image
+    reelkit templates                                                         # T1 to T5: images and slots each needs
+    reelkit build  --brief brief.json --script script.json [--out story.json] # a template filled in: a story.json
+
+A brief is the shop's side: {"shop": {...}, "facts": {"prices": [...], "offers": [...]}, "images": {role: path}},
+image paths relative to the brief. The script is the writer's side (words only; see reelkit/templates).
 """
 from __future__ import annotations
 
@@ -36,7 +41,38 @@ def main(argv=None) -> int:
     pr.add_argument("--images", nargs="*", default=[])
     pr.add_argument("--cache", help="cache folder (default: REELKIT_CACHE or ~/.cache/reelkit)")
     pr.add_argument("--no-upscale", action="store_true")
+    sub.add_parser("templates", help="list the templates: image roles and caption slots")
+    b = sub.add_parser("build", help="fill a template from a brief and a script into a story.json")
+    b.add_argument("--brief", required=True)
+    b.add_argument("--script", required=True)
+    b.add_argument("--out", help="default: story.json next to the brief")
     a = ap.parse_args(argv)
+
+    if a.cmd == "templates":
+        from .templates import TEMPLATES
+        for t in TEMPLATES.values():
+            print(f"{t.id}  {t.name}: {t.use}")
+            for role in t.roles:
+                print(f"    image  {role:8s} {t.roles_help.get(role, '')}")
+            for s in t.slots:
+                print(f"    slot   {s.id:8s} up to {s.max_chars} characters{', with a badge' if s.badge else ''}: {s.what}")
+            if t.chat:
+                print("    chat   1 to 3 messages after the hook")
+            if t.needs_offer:
+                print("    needs  an offer from the owner")
+        return 0
+    if a.cmd == "build":
+        from .director.schema import OwnerFacts, ShopSpec
+        from .templates import Script, build
+        brief_path = Path(a.brief)
+        brief = json.loads(brief_path.read_text(encoding="utf-8"))
+        script = Script.model_validate(json.loads(Path(a.script).read_text(encoding="utf-8")))
+        story = build(script, ShopSpec.model_validate(brief["shop"]), OwnerFacts.model_validate(brief.get("facts", {})),
+                      brief["images"], brief_path.resolve().parent)
+        out = Path(a.out) if a.out else brief_path.with_name("story.json")
+        out.write_text(story.model_dump_json(indent=2, exclude_defaults=True), encoding="utf-8")
+        print(f"{out}  {story.template}  {story.total:.1f}s  {len(story.scenes)} scenes")
+        return 0
 
     if a.cmd == "effects":
         from .effects.registry import catalogue
@@ -81,6 +117,7 @@ def _prep(a) -> int:
         from .director.schema import load
         story, base = load(a.story)
         for s in story.scenes:
+            images += [base / pn.image for pn in s.panels]
             if s.image and s.kind == "image" and s.background == "sharp":
                 images.append(base / s.image)
                 if s.camera.parallax > 0 or s.camera.focus_pull:

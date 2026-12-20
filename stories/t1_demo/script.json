@@ -1,0 +1,13 @@
+{
+  "template": "T1",
+  "hook": "Didi, Diwali pe kya pehnu?",
+  "chat": [{"text": "Plain blouse hai bas...", "side": "in"},
+           {"text": "Gupta Boutique chal, zari wala banwa lete hain", "side": "out"}],
+  "scenes": [
+    {"slot": "worn", "caption": "Pehna toh sab ne poocha", "accents": ["sab ne poocha"]},
+    {"slot": "surface", "caption": "Haath ki zari", "accents": ["zari"]},
+    {"slot": "detail", "caption": "हर धागा सोने का"}
+  ],
+  "end_title": "Diwali se pehle aaiye",
+  "post_caption": "Diwali ka blouse, haath ki zari ke saath. Gupta Boutique, Paschim Vihar."
+}
