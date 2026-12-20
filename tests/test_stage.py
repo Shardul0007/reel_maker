@@ -163,3 +163,32 @@ def test_the_before_shot_has_no_product_to_check(tmp_path):
     j = Judge()
     out = stage.from_env(LIVE, cache_dir=tmp_path, client=FakeClient(), llm=j).stage("before", PHOTO, product="x")
     assert out.check == "not needed" and j.seen == []
+
+
+# --- hand-made frames (ported from the partner's app, 20 Dec 2026): the owner makes each picture in the Gemini app
+# from the prompt we give, and uploads it. Nothing is paid; the reel uses her pictures.
+
+def test_shot_list_says_what_to_make_by_hand_and_what_to_attach():
+    shots = stage.shot_list("T1", PHOTO, "maroon zari blouse", area="Paschim Vihar, Delhi", theme="Diwali")
+    assert [s["role"] for s in shots] == ["worn", "surface"]
+    assert all(s["attach"] == PHOTO.name and "maroon zari blouse" in s["prompt"] for s in shots)
+    assert shots[0]["file"] == "worn.png"
+    assert stage.shot_list("T3", PHOTO, "x") == []
+
+
+def test_hand_made_frames_are_used_as_they_are_and_cost_nothing(tmp_path):
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    (frames / "worn.jpg").write_bytes((S / "character_waving.png").read_bytes())
+    fc = FakeClient()
+    s = stage.from_env(LIVE, cache_dir=tmp_path / "c", client=fc, frames_dir=frames)
+    out = s.stage("worn", PHOTO, product="blouse")
+    assert out.path == frames / "worn.jpg" and out.row["mode"] == "manual" and out.row["cost_inr"] == 0
+    assert out.row["model"] == "hand-made" and fc.calls == [] and s.paid_calls == 0
+
+
+def test_a_missing_hand_made_frame_gets_a_stand_in_and_is_flagged(tmp_path):
+    s = stage.from_env({}, cache_dir=tmp_path, frames_dir=tmp_path / "frames")
+    out = s.stage("surface", PHOTO, product="blouse")
+    assert out.stand_in and out.path.exists() and out.row["cost_inr"] == 0
+    assert "surface" in out.check and "make" in out.check

@@ -12,6 +12,11 @@ of photo + prompt + model, so the same request never pays twice, in this run or 
 
 Mock mode answers from a library of images made earlier (samples/mock_stage.json: role -> file), free.
 
+Hand-made mode (frames_dir; ported from the partner's app, 20 Dec 2026): the owner makes each picture herself in the
+Gemini app from the prompt in shot_list() and saves it as <frames_dir>/<role>.png (or .jpg/.jpeg/.webp). Nothing is
+paid and nothing is cached: a new upload replaces the old one. A missing picture gets a stand-in from the mock library
+so the story can be previewed, and is flagged: the reel is not finished until every picture is there.
+
 The product's design must stay the same in a staged picture. Colour statistics cannot tell a plain beige blouse
 from the maroon zari one in these photos (measured: skin, cream and gold are in all of them), so the check is a look:
 a free Gemini call shows the owner's photo and the staged one and asks whether the design changed. One retry if it
@@ -99,6 +104,36 @@ def about_for(role: str, product: str) -> str:
     return ABOUT[role].format(product=product)
 
 
+FRAME_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def shot_list(template: str, photo: Path, product: str, area: Optional[str] = None,
+              theme: Optional[str] = None) -> list[dict]:
+    """What to make by hand for a template: per picture, its role, the prompt to paste in the Gemini app, the photo to
+    attach with it and the file name to save it as."""
+    return [{"role": r, "prompt": prompt_for(r, product, area, theme), "attach": Path(photo).name,
+             "file": f"{r}.png", "about": about_for(r, product)} for r in roles_to_stage(template)]
+
+
+class ManualFrames:
+    """Pictures the owner made by hand and uploaded."""
+    mode = "manual"
+    model = "hand-made"
+
+    def __init__(self, frames_dir: Path):
+        self.dir = Path(frames_dir)
+
+    def find(self, role: str) -> Optional[Path]:
+        for ext in FRAME_EXTS:
+            p = self.dir / f"{role}{ext}"
+            if p.exists():
+                return p
+        return None
+
+    def describe(self) -> dict:
+        return {"mode": self.mode, "model": self.model, "frames_dir": str(self.dir)}
+
+
 class MockImages:
     """Answers from images made earlier: samples/mock_stage.json maps a role to a file. Free, no network."""
     mode = "mock"
@@ -174,6 +209,7 @@ class Staged:
     row: dict                              # the cost row for this image
     check: str = "not checked"             # "same", "different: ...", "not checked (mock)", "not needed"
     extra_rows: list[dict] = field(default_factory=list)   # design-check calls and retries
+    stand_in: bool = False                 # hand-made mode: the picture is missing, a stand-in fills its place
 
 
 class Stager:
@@ -230,9 +266,32 @@ class Stager:
                "mode": "live", "what": "design check", "cost_inr": 0.0, "cached": False}
         return v, row
 
+    def _hand_made(self, role: str, photo: Path, product: str, area, theme) -> Staged:
+        row = {"provider": "owner", "model": ManualFrames.model, "units": 1, "unit": "images", "mode": "manual",
+               "what": f"stage {role}", "cost_inr": 0.0, "cached": False}
+        found = self.provider.find(role)
+        if found is None:
+            stand_in = MockImages()
+            path = stand_in.library.parent / stand_in.map[role]
+            return Staged(role, path, about_for(role, product), False, row | {"mode": "stand-in"},
+                          check=f"stand-in: make the {role} picture by hand and save it as {role}.png",
+                          stand_in=True)
+        out = Staged(role, found, about_for(role, product), False, row)
+        if role == "before":
+            out.check = "not needed"
+        elif self.llm is None or self.llm.mode == "mock":
+            out.check = "not checked (mock)"
+        else:                                   # a hand-made picture can change the design too: look, never redo
+            v, crow = self._check(photo, found)
+            out.extra_rows.append(crow)
+            out.check = "same" if v.same else "different: " + "; ".join(v.differences)
+        return out
+
     def stage(self, role: str, photo: Path, product: str, area: Optional[str] = None,
               theme: Optional[str] = None) -> Staged:
         photo = Path(photo)
+        if self.provider.mode == "manual":
+            return self._hand_made(role, photo, product, area, theme)
         data = photo.read_bytes()
         prompt = prompt_for(role, product, area, theme)
         path, cached, row = self._make(role, data, prompt)
@@ -262,9 +321,13 @@ class Stager:
 
 
 def from_env(env: Optional[dict] = None, cache_dir: Optional[Path] = None, client=None,
-             llm: Optional[LLM] = None) -> Stager:
+             llm: Optional[LLM] = None, frames_dir: Optional[Path] = None) -> Stager:
+    """frames_dir: hand-made mode (no image model at all, whatever the env says)."""
     env = config.env() if env is None else env
     cache_dir = Path(cache_dir or paths.cache_dir())
+    if frames_dir is not None:
+        return Stager(ManualFrames(frames_dir), cache_dir, llm=llm,
+                      note="hand-made pictures: nothing is paid; missing ones get stand-ins")
     model = env.get("GEMINI_IMAGE_MODEL") or DEFAULT_MODEL
     run_cap = int(env.get("NB_MAX_IMAGES_PER_RUN") or 6)
     day_cap = int(env.get("NB_MAX_IMAGES_PER_DAY") or 30)

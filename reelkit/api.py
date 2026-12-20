@@ -70,9 +70,13 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
                 recent_hooks: Sequence[str] = (), out_dir: Union[str, Path], preview: bool = False,
                 env: Optional[dict] = None, on_cost: Optional[Callable[[dict], None]] = None,
                 image_client=None, llm: Optional[llmmod.LLM] = None, cache_dir: Optional[Path] = None,
-                seed: int = 0) -> ReelResult:
+                seed: int = 0, frames_dir: Union[str, Path, None] = None) -> ReelResult:
     """images: the owner's photos, the main product photo first (a path, or {"path", "about"}). Paths in shop
-    (logo) are absolute or relative to the current folder."""
+    (logo) are absolute or relative to the current folder.
+
+    frames_dir: hand-made mode, ₹0. The pictures the template needs are read from <frames_dir>/<role>.png, made by
+    the owner in the Gemini app from the prompts written to <out_dir>/shots.json. Missing ones get stand-ins: the
+    reel renders as a preview, and result.ok stays false until every picture is there."""
     t0 = time.time()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -94,7 +98,8 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
     model = llm or llmmod.from_env(env, seed=seed)
     if getattr(model, "note", None):
         res.notes.append(model.note)
-    stager = stage.from_env(env, cache_dir=cache_dir, client=image_client, llm=model)
+    stager = stage.from_env(env, cache_dir=cache_dir, client=image_client, llm=model,
+                            frames_dir=Path(frames_dir) if frames_dir is not None else None)
     if stager.note:
         res.notes.append(stager.note)
     photos = _photos(images, product)
@@ -102,6 +107,9 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
         raise ValueError("render_reel needs at least one photo")
 
     # 1. stage
+    shots = stage.shot_list(template, Path(photos[0].path), product, area=shop.area, theme=theme)
+    (out_dir / "shots.json").write_text(json.dumps(shots, indent=2, ensure_ascii=False), encoding="utf-8")
+    stand_ins = []
     for role in stage.roles_to_stage(template):
         try:
             s = stager.stage(role, Path(photos[0].path), product, area=shop.area, theme=theme)
@@ -113,6 +121,8 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
         for row in [s.row] + s.extra_rows:
             cost(row)
         res.checks[role] = s.check
+        if s.stand_in:
+            stand_ins.append(f"stage {role}: {s.check}")
         if s.check.startswith("different"):
             res.problems.append(f"stage {role}: the design changed ({s.check[len('different: '):]})")
         photos.append(ImageInfo(path=str(s.path), about=s.about))
@@ -136,6 +146,7 @@ def render_reel(shop: Union[dict, ShopSpec], images: Sequence[Photo], template: 
         res.problems += [f"director: {p.line()}" for p in d.problems]
         return _finish(res, out_dir, t0)
 
+    res.problems += stand_ins                 # a preview can render; the reel is not finished
     # 3. qa, 4. render
     story, rep, fixed = qa.check_and_fix(d.story, out_dir, cache_dir)
     res.qa_fixed = fixed

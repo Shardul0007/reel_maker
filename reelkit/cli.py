@@ -74,6 +74,8 @@ def main(argv=None) -> int:
     rl.add_argument("--theme")
     rl.add_argument("--out-dir", required=True)
     rl.add_argument("--preview", action="store_true")
+    rl.add_argument("--frames-dir", help="hand-made mode (free): pictures made in the Gemini app, saved as "
+                                         "<role>.png; the prompts are written to <out-dir>/shots.json")
     a = ap.parse_args(argv)
 
     if a.cmd == "reel":
@@ -247,7 +249,7 @@ def _reel(a) -> int:
     if shop.get("logo") and not Path(shop["logo"]).is_absolute():
         shop["logo"] = str(Path(a.shop).resolve().parent / shop["logo"])
     r = render_reel(shop, a.photos, a.template, product=a.product, facts=facts, theme=a.theme, out_dir=a.out_dir,
-                    preview=a.preview, on_cost=lambda c: print(f"cost   {c['what']:16s} {c['mode']:4s} "
+                    preview=a.preview, frames_dir=a.frames_dir, on_cost=lambda c: print(f"cost   {c['what']:16s} {c['mode']:4s} "
                                                                f"{c['model']}  x{c['units']}  Rs {c['cost_inr']:.2f}"
                                                                + ("  (cached)" if c.get("cached") else "")))
     for n in r.notes:

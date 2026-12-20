@@ -56,3 +56,25 @@ def test_paid_calls_off_means_no_paid_call_even_in_live_mode(tmp_path):
     r = api.render_reel(SHOP, [PHOTO], "T1", product="maroon zari blouse", facts=FACTS, out_dir=tmp_path,
                         preview=True, env={"PROVIDER_MODE": "live", "GEMINI_API_KEY": KEY}, image_client=fc)
     assert fc.calls == [] and r.paid_calls == 0 and any("ALLOW_PAID_CALLS" in n for n in r.notes)
+
+
+def test_hand_made_frames_make_a_free_reel(tmp_path):
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    for role, src in (("worn", "character_wearing_blouse.png"), ("surface", "blouse_detail_zari.png")):
+        (frames / f"{role}.png").write_bytes((S / src).read_bytes())
+    fc = FakeClient()
+    r = api.render_reel(SHOP, [PHOTO], "T1", product="maroon zari blouse", facts=FACTS, out_dir=tmp_path / "o",
+                        preview=True, env=LIVE, image_client=fc, frames_dir=frames)
+    assert r.ok, r.problems
+    assert fc.calls == [] and r.paid_calls == 0 and r.cost_inr == 0
+    assert {Path(p).parent for p in r.images.values() if Path(p).name in ("worn.png", "surface.png")} == {frames}
+
+
+def test_missing_hand_made_frames_render_a_preview_with_stand_ins_but_not_a_finished_reel(tmp_path):
+    r = api.render_reel(SHOP, [PHOTO], "T1", product="maroon zari blouse", facts=FACTS, out_dir=tmp_path,
+                        preview=True, env={}, frames_dir=tmp_path / "frames")
+    assert not r.ok and r.mp4.exists()
+    assert any("stand-in" in p and "worn" in p for p in r.problems)
+    shots = json.loads((tmp_path / "shots.json").read_text(encoding="utf-8"))
+    assert [s["role"] for s in shots] == ["worn", "surface"] and all(s["prompt"] for s in shots)
