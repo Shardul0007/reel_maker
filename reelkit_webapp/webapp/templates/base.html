@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ name }}{% endblock %} · reelkit</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="/">reelkit</a>
+  {% if pid %}
+  <span class="project">{{ name }}</span>
+  <nav aria-label="Steps">
+    {% for id, label in [("brief", "1 Brief and photos"), ("director", "2 Director"), ("shots", "3 Shot list"), ("final", "4 Final reel")] %}
+      {% if id in ("shots", "final") and not accepted %}
+      <span class="step off" title="Accept a storyboard first">{{ label }}</span>
+      {% else %}
+      <a class="step" href="/projects/{{ pid }}/{{ id }}" {% if id == step %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+</header>
+<main {% if pid %}data-project="{{ pid }}"{% endif %}>{% block main %}{% endblock %}</main>
+<script src="/static/app.js"></script>
+{% block script %}{% endblock %}
+</body>
+</html>

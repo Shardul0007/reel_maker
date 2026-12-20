@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Brief and photos</h1>
+<div class="two">
+<form id="brief" class="panel">
+  <h2>The shop</h2>
+  <div class="grid">
+    <label>Shop name <input name="shop.name" required maxlength="40" value="{{ name[:40] }}"></label>
+    <label>Category <input name="shop.category" maxlength="80" placeholder="jeweller, blouse studio"></label>
+    <label>Area <input name="shop.area" maxlength="60" placeholder="Karol Bagh, New Delhi"></label>
+    <label>WhatsApp <input name="shop.whatsapp" maxlength="20" inputmode="tel"></label>
+    <label>Tone <input name="shop.tone" maxlength="200" placeholder="warm, festive, a little playful"></label>
+    <label>Language
+      <select name="shop.language">
+        <option value="Hinglish in Latin script">Hinglish</option><option>English</option>
+        <option value="Hindi in Devanagari">Hindi</option>
+      </select></label>
+    <label>Brand colours <input name="shop.brand_colors" placeholder="#5A0F1E, #F2C14E"
+      pattern="\s*(#[0-9A-Fa-f]{6}\s*(,\s*#[0-9A-Fa-f]{6}\s*){0,3})?" title="Up to four colours like #5A0F1E, separated by commas"></label>
+    <label>Occasion <input name="occasion" maxlength="200" placeholder="Karva Chauth"></label>
+  </div>
+  <h2>Facts from the owner</h2>
+  <p class="quiet">The director may only claim what is written here.</p>
+  <label>Product <input name="owner_facts.product" maxlength="500"></label>
+  <div class="grid">
+    <label>Price <input name="owner_facts.price" maxlength="100" placeholder="₹2,400"></label>
+    <label>Offer <input name="owner_facts.offer" maxlength="200"></label>
+    <label>Delivery <input name="owner_facts.delivery" maxlength="200" placeholder="ready in 3 days"></label>
+  </div>
+  <label>Anything else <textarea name="owner_facts.other" rows="3" maxlength="2000"></textarea></label>
+  <label>Reference reel notes <textarea name="reference_reel" rows="3" maxlength="2000"
+    placeholder="What you like about a reel: its opening, pace, text"></textarea></label>
+  <div class="row">
+    <button class="primary">Save brief</button>
+    <a id="next" class="button" href="/projects/{{ pid }}/director" hidden>Go to the director</a>
+    <span id="saved" class="quiet" role="status"></span>
+  </div>
+  <div id="brief-message" role="alert"></div>
+</form>
+<section class="panel">
+  <h2>Owner photos</h2>
+  <p class="quiet">The name under a photo is how the storyboard refers to it. Name a logo <code>logo</code> to use it on the end card.</p>
+  <label class="drop" id="drop"><input type="file" multiple accept="image/png,image/jpeg,image/webp">
+    <span>Drop photos here, or choose files</span></label>
+  <div id="photo-message" role="alert"></div>
+  <ul id="photos" class="photos"></ul>
+</section>
+</div>
+{% endblock %}
+{% block script %}<script src="/static/brief.js"></script>{% endblock %}

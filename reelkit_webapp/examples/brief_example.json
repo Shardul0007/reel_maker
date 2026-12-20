@@ -1,0 +1,20 @@
+{
+  "shop": {
+    "name": "Riya Designer Studio",
+    "category": "blouse studio",
+    "area": "Lajpat Nagar, New Delhi",
+    "whatsapp": "98XXXXXXXX",
+    "tone": "festive, warm, a little playful",
+    "language": "Hinglish in Latin script",
+    "brand_colors": ["#5A0F1E", "#F2C14E"]
+  },
+  "owner_facts": {
+    "product": "Red silk blouse with zari and stone work on the neckline",
+    "price": "₹2,400",
+    "ready_in": "3 days",
+    "offer": null
+  },
+  "occasion": "Karva Chauth",
+  "reference_reel": "Like the Kkuber reels: a chat-style question first, then slow close-ups.",
+  "notes": "Owner wants the blouse shown worn and on a festive table."
+}
