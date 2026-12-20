@@ -54,9 +54,15 @@ def test_latin_is_the_same_shaped_or_not():
     assert abs(len(shaped) - len(plain)) <= 3
 
 
-@pytest.mark.parametrize("family", fonts.FAMILIES)
+@pytest.mark.parametrize("family", [f for f in fonts.FAMILIES if f not in fonts.LATIN_ONLY])
 def test_shipped_fonts_cover_hinglish_and_hindi(family):
     assert fonts.missing_glyphs(HINDI + " Diwali ka blouse, 50% off! ₹999", family) == []
+
+
+@pytest.mark.parametrize("family", fonts.LATIN_ONLY)
+def test_latin_only_fonts_cover_hinglish_and_refuse_hindi(family):
+    assert fonts.missing_glyphs("Diwali ka blouse, 50% off! ₹999", family) == []
+    assert fonts.missing_glyphs(HINDI, family) != []
 
 
 def test_missing_glyphs_are_reported():

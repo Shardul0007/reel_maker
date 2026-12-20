@@ -163,6 +163,18 @@ class TransitionSpec(Strict):
     duration: float = Field(0.4, ge=0.0, le=1.0)
 
 
+class CutSpec(Strict):
+    """A jump to a closer view of the scene's own picture, part way through the scene: one picture gives several
+    shots (from the partner's engine, 20 Dec 2026)."""
+    at: float = Field(ge=0.3, description="seconds from the start of the scene")
+    zoom: float = Field(1.8, ge=1.0, le=2.5, description="how much closer than the scene's own view")
+    focus: Point = (0.5, 0.5)
+    move: Literal[MOVES] = "push_in"  # type: ignore[valid-type]
+    amount: float = Field(0.08, ge=0.0, le=0.35)
+
+    _focus = field_validator("focus")(lambda cls, v: _in_unit(v))
+
+
 class SceneSpec(Strict):
     id: Optional[str] = None
     kind: Literal["image", "brand", "panels", "end_card"] = "image"
@@ -179,8 +191,10 @@ class SceneSpec(Strict):
     panels: list[PanelSpec] = Field(default_factory=list, max_length=3)
     badges: list[BadgeSpec] = Field(default_factory=list, max_length=2)
     transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
+    cuts: list[CutSpec] = Field(default_factory=list, max_length=4)
     grade: str = "warm_luxury"
-    title: Optional[str] = Field(None, max_length=60, description="end card: a short line above the shop name")
+    title: Optional[str] = Field(None, max_length=60, description="end card: a short line (the offer)")
+    end_style: Literal["luxury", "pop"] = Field("luxury", description="end card: serif and gold, or rounded and bouncy")
 
     @model_validator(mode="after")
     def _shape(self):
@@ -197,6 +211,12 @@ class SceneSpec(Strict):
         for e in self.effects:
             if e.params.get("on") == "product" and self.product is None:
                 raise ValueError(f"effect {e.name!r} is set on the product, but the scene has no product")
+        if self.cuts:
+            if self.kind != "image" or self.background == "blur":
+                raise ValueError("cuts need a sharp image scene: they jump to a closer view of its picture")
+            times = [0.0] + [c.at for c in self.cuts] + [self.duration]
+            if any(b - a < 0.3 for a, b in zip(times, times[1:])):
+                raise ValueError("cuts must be in time order, at least 0.3 s apart and 0.3 s before the scene ends")
         for c in self.captions:
             if c.start >= self.duration:
                 raise ValueError(f"caption {c.text!r} starts after the scene ends")

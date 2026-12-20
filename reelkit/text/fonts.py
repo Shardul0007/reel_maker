@@ -1,8 +1,9 @@
 """The fonts that ship with reelkit (SIL Open Font Licence; licence files sit next to them in reelkit/fonts).
 
 Baloo 2 and Mukta cover Latin and Devanagari, so one caption can mix Hinglish and Hindi. Rozha One is a Devanagari
-display face for titles. Text is shaped by Skia's paragraph module (HarfBuzz), which is what joins Hindi conjuncts
-and places matras correctly.
+display face for titles. Playfair Display (serif, Latin only) and Poppins (Regular and SemiBold, Latin and
+Devanagari) are the luxury end card's faces, ported from the partner's engine on 20 Dec 2026. Text is shaped by
+Skia's paragraph module (HarfBuzz), which is what joins Hindi conjuncts and places matras correctly.
 """
 from __future__ import annotations
 
@@ -12,7 +13,8 @@ from pathlib import Path
 import skia
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
-FAMILIES = ("Baloo 2", "Mukta", "Rozha One")
+FAMILIES = ("Baloo 2", "Mukta", "Rozha One", "Playfair Display", "Poppins")
+LATIN_ONLY = ("Playfair Display",)     # a Hindi caption in it is refused (missing glyphs); Poppins has Hindi
 
 
 @lru_cache(maxsize=1)
@@ -31,7 +33,7 @@ def collection() -> skia.textlayout.FontCollection:
 def typeface(family: str) -> skia.Typeface:
     if family not in FAMILIES:
         raise ValueError(f"font {family!r} is not shipped; use one of {FAMILIES}")
-    tf = manager().matchFamilyStyle(family, skia.FontStyle())
+    tf = manager().matchFamilyStyle(family, skia.FontStyle())       # weight 400: the default face
     if tf is None:
         raise FileNotFoundError(f"font {family!r} not found in {FONT_DIR}")
     return tf

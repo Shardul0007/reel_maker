@@ -119,6 +119,44 @@ def match_cut(a: np.ndarray, b: np.ndarray, p: float, **_) -> np.ndarray:
     return a * (1 - k) + b * k
 
 
+def crossfade(a: np.ndarray, b: np.ndarray, p: float, **_) -> np.ndarray:
+    """A plain dissolve."""
+    k = ease("in_out_sine", p)
+    return a * (1 - k) + b * k
+
+
+def flash(a: np.ndarray, b: np.ndarray, p: float, strength: float = 0.7, **_) -> np.ndarray:
+    """A camera flash at the join: a dissolve under a bright white peak (no zoom)."""
+    out = crossfade(a, b, p)
+    g0 = math.exp(-(0.5 / 0.24) ** 2)                 # the bell's value at the ends: subtracted, so p = 0 is a
+    f = strength * max(0.0, math.exp(-((p - 0.5) / 0.24) ** 2) - g0) / (1 - g0)
+    if f > 0.003:
+        out = out + (1.0 - out) * f
+    return np.clip(out, 0.0, 1.0)
+
+
+def slide_up(a: np.ndarray, b: np.ndarray, p: float, **_) -> np.ndarray:
+    """b slides up over a, which drifts up a little and darkens: like swiping to the next story."""
+    H = a.shape[0]
+    e = ease("out_cubic", p)
+    off = int(round(e * H))
+    shift = int(round(e * H * 0.25))
+    out = np.empty_like(a)
+    if shift:
+        out[:H - shift] = a[shift:]
+        out[H - shift:] = a[H - 1:]
+    else:
+        out[:] = a
+    out *= 1 - 0.5 * e
+    if off:
+        out[H - off:] = b[:off]
+    return out
+
+
+def whip_pan_right(a: np.ndarray, b: np.ndarray, p: float, **kw) -> np.ndarray:
+    return whip_pan(a, b, p, direction="right")
+
+
 TRANSITIONS: dict[str, Callable[..., np.ndarray]] = {
     "cut": cut,
     "zoom_crossfade_flash": zoom_crossfade_flash,
@@ -127,4 +165,8 @@ TRANSITIONS: dict[str, Callable[..., np.ndarray]] = {
     "luma_wipe": luma_wipe,
     "dip_to_color": dip_to_color,
     "match_cut": match_cut,
+    "crossfade": crossfade,
+    "flash": flash,
+    "slide_up": slide_up,
+    "whip_pan_right": whip_pan_right,
 }

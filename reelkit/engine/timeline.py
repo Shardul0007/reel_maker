@@ -43,7 +43,15 @@ class PreparedScene:
         self.move = camera.Move(c.move, c.amount, tuple(c.focus), c.ease, rotate=c.rotate, handheld=c.handheld,
                                 margin=2 * c.parallax if depth_on else 0.0, seed=index,
                                 duration=spec.duration + 0.4)
-        image = spec.image or (fallback_image if spec.kind == "end_card" else None)
+        # cuts: closer views of the same picture, each with its own move; times are scene seconds
+        self.views = [(0.0, self.move)]
+        for k, cut in enumerate(spec.cuts):
+            end = spec.cuts[k + 1].at if k + 1 < len(spec.cuts) else spec.duration + 0.2
+            self.views.append((cut.at, camera.Move(cut.move, cut.amount, tuple(cut.focus), c.ease, rotate=0.0,
+                                                   handheld=c.handheld, margin=self.move.margin, seed=index * 7 + k,
+                                                   duration=end - cut.at, zoom=cut.zoom)))
+        luxury_card = spec.kind == "end_card" and spec.end_style == "luxury"
+        image = spec.image or (fallback_image if spec.kind == "end_card" and not luxury_card else None)
         self.src = None
         self.depthcam = None
         if image:
@@ -61,7 +69,7 @@ class PreparedScene:
             if flat:
                 darken = 0.45 if spec.kind == "end_card" else 0.42 if spec.product else 0.25
                 rgb = source.blurred_background(rgb, W, H, darken=darken)
-            zoom = camera.max_zoom(self.move, rgb.shape[1], rgb.shape[0], W, H)
+            zoom = max(camera.max_zoom(mv, rgb.shape[1], rgb.shape[0], W, H) for _, mv in self.views)
             self.src = source.fit_for_camera(rgb, W, H, zoom)
             if depth_on:
                 d = depthmap.depth(original, cache_dir / "depth")
@@ -112,7 +120,8 @@ class PreparedScene:
         if spec.kind == "end_card":
             s = story.shop
             self.endcard = EndCard(fmt, s.name, s.area, s.name_local, s.whatsapp,
-                                   (base / s.logo) if s.logo else None, title=spec.title)
+                                   (base / s.logo) if s.logo else None, title=spec.title, style=spec.end_style,
+                                   brand=s.brand_color)
         self.cache: dict = {}
 
     def frame(self, t: float, p_cam: float) -> np.ndarray:
@@ -128,12 +137,27 @@ class PreparedScene:
             self.endcard.draw(frame, t, self.spec.duration)
         return frame                                   # clipped once per output frame, in frame_at
 
+    def _view(self, t: float, p_cam: float):
+        """(move, progress) of the view on screen at scene time t. Without cuts: the scene's move at p_cam. With
+        cuts: the first view runs from the scene's first visible moment to the first cut, each later view from its
+        cut to the next."""
+        if len(self.views) == 1:
+            return self.move, p_cam
+        k = max(i for i, (at, _) in enumerate(self.views) if t >= at or i == 0)
+        at, mv = self.views[k]
+        if k == 0:
+            first = self.views[1][0]
+            lead = 0.2                                    # the scene is on screen a little before t = 0 (transition)
+            return mv, (t + lead) / (first + lead)
+        return mv, (t - at) / mv.duration
+
     def picture(self, t: float, p_cam: float):
         """The scene without its words (no captions, chat, badges or end card): (frame, camera matrix or None,
         product matrix or None). QA reads it to see what a caption sits on."""
         W, H = self.fmt.size
         if self.src is not None:
-            m = camera.matrix(self.move, self.src.shape[1], self.src.shape[0], W, H, p_cam)
+            mv, p_view = self._view(t, p_cam)
+            m = camera.matrix(mv, self.src.shape[1], self.src.shape[0], W, H, p_view)
             if self.depthcam is not None:
                 frame = compose.to_float(self.depthcam.render(m, min(max(p_cam, 0.0), 1.0)))
             else:

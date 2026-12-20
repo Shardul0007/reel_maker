@@ -11,7 +11,7 @@ get a highlight bar that wipes in behind them). The chat hook and badges are in 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Sequence
 
 import cv2
@@ -40,6 +40,8 @@ class TextStyle:
     shadow_blur: float = 0.10         # blur radius as a share of font size
     shadow_offset: tuple[float, float] = (0.0, 0.05)   # share of font size
     line_spacing: float = 0.85
+    letter_spacing: float = 0.0       # extra space between letters, share of font size; never applied to Hindi
+    weight: int = 400                 # 400 regular, 600 semibold (where the family ships that weight)
 
 
 @dataclass
@@ -77,11 +79,19 @@ def _paint(color: str, stroke_px: float = 0.0) -> skia.Paint:
     return p
 
 
-def _paragraph(text: str, family: str, size_px: float, paint: skia.Paint) -> skia.textlayout.Paragraph:
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def _paragraph(text: str, family: str, size_px: float, paint: skia.Paint, letter_spacing: float = 0.0,
+               weight: int = 400) -> skia.textlayout.Paragraph:
     tl = skia.textlayout
     ts = tl.TextStyle()
     ts.setFontFamilies([family])
     ts.setFontSize(size_px)
+    if weight != 400:
+        ts.setFontStyle(skia.FontStyle(weight, skia.FontStyle.kNormal_Width, skia.FontStyle.kUpright_Slant))
+    if letter_spacing and not DEVANAGARI.search(text):      # spacing pulls a conjunct's parts apart
+        ts.setLetterSpacing(letter_spacing * size_px)
     ts.setForegroundPaint(paint)
     ps = tl.ParagraphStyle()
     ps.setTextStyle(ts)
@@ -106,11 +116,10 @@ def word_sprite(text: str, style: TextStyle, size_px: float, accent: bool = Fals
     """(sprite, advance width, line height) for one word: stroke under fill, blurred shadow under both."""
     stroke_px = style.stroke * size_px
     if accent and accent_mode == "bar":
-        style = TextStyle(style.family, style.size, BAR_TEXT, style.accent_color, 0.0, style.stroke_color, 0.0,
-                          style.shadow_blur, style.shadow_offset, style.line_spacing)
+        style = replace(style, color=BAR_TEXT, stroke=0.0, shadow=0.0)
         stroke_px = 0.0
     colour = style.accent_color if accent and accent_mode == "color" else style.color
-    fill = _paragraph(text, style.family, size_px, _paint(colour))
+    fill = _paragraph(text, style.family, size_px, _paint(colour), style.letter_spacing, style.weight)
     adv, line_h = fill.MaxIntrinsicWidth, fill.Height
     blur = style.shadow_blur * size_px if style.shadow > 0 else 0.0
     off = (style.shadow_offset[0] * size_px, style.shadow_offset[1] * size_px) if style.shadow > 0 else (0.0, 0.0)
@@ -120,7 +129,8 @@ def word_sprite(text: str, style: TextStyle, size_px: float, accent: bool = Fals
     canvas = surf.getCanvas()
     canvas.clear(skia.ColorTRANSPARENT)
     if stroke_px > 0:
-        _paragraph(text, style.family, size_px, _paint(style.stroke_color, 2 * stroke_px)).paint(canvas, pad, pad)
+        _paragraph(text, style.family, size_px, _paint(style.stroke_color, 2 * stroke_px), style.letter_spacing,
+                   style.weight).paint(canvas, pad, pad)
     fill.paint(canvas, pad, pad)
     ink = compose.to_float(surf.makeImageSnapshot().toarray())         # premultiplied RGBA
     if style.shadow > 0:

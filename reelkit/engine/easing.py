@@ -93,6 +93,12 @@ def out_bounce(p):
 def in_bounce(p): return 1 - out_bounce(1 - p)
 
 
+def ramp(p):
+    """Fast in, slow drift, fast out: the move is still going at the cut, so motion carries across it
+    (from the partner's engine, 20 Dec 2026)."""
+    return 0.45 * (1 - math.exp(-8 * p)) / (1 - math.exp(-8)) + 0.3 * p + 0.25 * p ** 10
+
+
 CURVES: dict[str, Ease] = {
     "in_sine": in_sine, "out_sine": out_sine, "in_out_sine": in_out_sine,
     "in_quad": in_quad, "out_quad": out_quad, "in_out_quad": in_out_quad,
@@ -103,6 +109,7 @@ CURVES: dict[str, Ease] = {
     "in_circ": in_circ, "out_circ": out_circ, "in_out_circ": in_out_circ,
     "in_back": in_back, "out_back": out_back, "in_out_back": in_out_back,
     "out_elastic": out_elastic, "in_bounce": in_bounce, "out_bounce": out_bounce,
+    "ramp": ramp,
 }
 
 # Curves that stay inside [0, 1] and never reverse: safe for camera moves (an overshoot would show the image edge).

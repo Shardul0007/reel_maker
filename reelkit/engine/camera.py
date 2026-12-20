@@ -35,6 +35,7 @@ class Move:
     margin: float = 0.0               # extra zoom so per-pixel offsets (parallax) never reach an edge
     seed: int = 0                     # handheld drift pattern; the same seed gives the same shake
     duration: float = 3.0             # seconds the move lasts on screen (handheld drift runs in real time)
+    zoom: float = 1.0                 # a closer view of the same picture (a cut inside a scene): 2 = twice as close
 
 
 def cover_scale(src_w: int, src_h: int, out_w: int, out_h: int, angle_deg: float = 0.0) -> float:
@@ -68,7 +69,8 @@ def base_scale(move: Move, src_w: int, src_h: int, out_w: int, out_h: int) -> fl
     covered (the zoom never pumps)."""
     turn = abs(move.rotate) / 2 + HANDHELD_TURN * move.handheld
     drift = 2 * HANDHELD_SHIFT * out_h * move.handheld
-    return cover_scale(src_w, src_h, out_w + 2 * drift, out_h + 2 * drift, turn) * (1 + max(0.0, move.margin))
+    return cover_scale(src_w, src_h, out_w + 2 * drift, out_h + 2 * drift, turn) * (1 + max(0.0, move.margin)) \
+        * max(1.0, move.zoom)
 
 
 def view(move: Move, src_w: int, src_h: int, out_w: int, out_h: int, p: float) -> tuple[float, float, float]:
